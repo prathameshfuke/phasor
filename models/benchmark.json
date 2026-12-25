@@ -59,11 +59,11 @@
   }
  ],
  "misclassified": [
-  "QPSK at 0 dB read as 8PSK (0.51)",
-  "QPSK at 0 dB read as 8PSK (0.49)",
-  "16QAM at 0 dB read as 64QAM (0.49)",
-  "64QAM at 5 dB read as 16QAM (0.45)",
-  "WBFM at 0 dB read as GFSK (0.63)"
+  "16QAM at 0 dB read as 64QAM (0.48)",
+  "16QAM at 0 dB read as 64QAM (0.50)",
+  "64QAM at 0 dB read as 16QAM (0.48)",
+  "64QAM at 5 dB read as 16QAM (0.51)",
+  "WBFM at 0 dB read as GFSK (0.74)"
  ],
  "false_alarms": [],
  "symbol_rate_missed": [
