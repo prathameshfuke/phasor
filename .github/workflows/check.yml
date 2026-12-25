@@ -1,0 +1,25 @@
+name: check
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  dsp:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - run: uv venv -q --python 3.12 && uv pip install -q numpy scipy pytest pytest-xdist
+      - run: .venv/bin/python -m pytest tests/test_dsp.py -n auto -q --tb=short --durations=5
+  ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-audit --no-fund --loglevel=error && npm run build
+        working-directory: frontend
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: ui, path: "frontend/package-lock.json\nfrontend/dist" }
