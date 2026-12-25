@@ -1,0 +1,204 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Sideband film</title>
+<style>
+  @font-face { font-family: Host; src: url(fonts/host-500.woff2); font-weight: 500; }
+  @font-face { font-family: Mono; src: url(fonts/mono-400.woff2); }
+  body { margin: 0; background: #07090c; }
+  canvas { display: block; width: 1920px; height: 1080px; }
+</style>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+// Every frame is a pure function of time: window.render(t). One idea throughout: the amber carrier stays
+// in the middle and everything else happens symmetrically around it.
+const W = 1920, H = 1080, CX = W / 2, CY = H / 2, BEAT = 0.5;
+const GROUND = "#07090c", INK = "#eef1f4", DIM = "#8b96a1", BLUE = "#7cc0f8", AMBER = "#f7b955", RED = "#f4736c";
+const c = document.getElementById("c").getContext("2d");
+window.DURATION = 36;
+
+const clamp = (x, a = 0, b = 1) => Math.min(Math.max(x, a), b);
+const mix = (a, b, t) => a + (b - a) * t;
+const out = (t) => 1 - (1 - clamp(t)) ** 4;
+const inout = (t) => ((t = clamp(t)), t < 0.5 ? 8 * t ** 4 : 1 - (-2 * t + 2) ** 4 / 2);
+const spring = (t, stiff = 9, bounce = 11) => (t <= 0 ? 0 : 1 - Math.exp(-stiff * t) * Math.cos(bounce * t));
+
+let D;
+window.ready = (async () => {
+  D = await (await fetch("data.json")).json();
+  D.ui = await createImageBitmap(await (await fetch("ui.png")).blob());
+  D.fall = await Promise.all(D.waterfalls.map(paintFall));
+  await Promise.all([document.fonts.load("500 80px Host"), document.fonts.load("40px Mono")]);
+})();
+
+const VIRIDIS = [[68, 1, 84], [72, 40, 120], [62, 74, 137], [49, 104, 142], [38, 130, 142], [31, 158, 137], [53, 183, 121], [110, 206, 88], [181, 222, 43], [253, 231, 37]];
+function paintFall(rows) {
+  const flat = rows.flat().sort((a, b) => a - b), lo = flat[(flat.length * 0.05) | 0], hi = flat[(flat.length * 0.998) | 0];
+  const img = new ImageData(rows[0].length, rows.length);
+  rows.forEach((r, j) => r.forEach((v, i) => {
+    const x = clamp((v - lo) / (hi - lo)) * 8.999, k = x | 0;
+    img.data.set([0, 1, 2].map((n) => mix(VIRIDIS[k][n], VIRIDIS[k + 1][n], x - k)).concat(255), 4 * (j * rows[0].length + i));
+  }));
+  return createImageBitmap(img);
+}
+
+function text(s, x, y, size, { color = INK, align = "left", face = "Host", alpha = 1, track = -0.035 } = {}) {
+  if (alpha <= 0) return;
+  c.font = `500 ${size}px ${face}`; c.letterSpacing = `${face === "Mono" ? 0 : track * size}px`;
+  c.textAlign = align; c.textBaseline = "alphabetic"; c.globalAlpha = clamp(alpha); c.fillStyle = color;
+  c.fillText(s, x, y); c.globalAlpha = 1;
+}
+
+/** The carrier. `h` is its length, `x` its place. */
+function spine(h, x = CX, y = CY, w = 7) {
+  if (h <= 0) return;
+  c.fillStyle = AMBER; c.beginPath(); c.roundRect(x - w / 2, y - h / 2, w, h, w / 2); c.fill();
+}
+
+/** Two halves of a line slide out from behind the carrier, and go back behind it. */
+function split(a, b, t, from, to, { size = 150, y = CY + size * 0.34, color = INK, gap = 44, stagger = 0.09 } = {}) {
+  if (t < from || t > to) return;
+  const go = (delay) => spring(t - from - delay, 8.5, 7) * (1 - inout((t - to + 0.32) / 0.32));
+  c.font = `500 ${size}px Host`; c.letterSpacing = `${-0.035 * size}px`;
+  const wa = c.measureText(a).width, wb = c.measureText(b).width;
+  c.save(); c.beginPath(); c.rect(0, 0, CX - 8, H); c.clip();
+  text(a, CX - gap + (1 - go(0)) * (wa + gap), y, size, { align: "right", color }); c.restore();
+  c.save(); c.beginPath(); c.rect(CX + 8, 0, CX, H); c.clip();
+  text(b, CX + gap - (1 - go(stagger)) * (wb + gap), y, size, { color }); c.restore();
+}
+
+/** PSD drawn outwards from the carrier. Returns the scale so markers can sit on it. */
+function psd(p, reveal, { top = 250, bottom = 850, shade = 0, alpha = 1, zoom = 1 } = {}) {
+  const f = p.f, n = f.length, mid = p.carrier, span = ((f[n - 1] - f[0]) / 2) / zoom;
+  const hi = Math.max(...p.v) + 2, lo = p.floor - 6;
+  const x = (v) => CX + ((v - mid) / span) * CX, y = (v) => bottom - (clamp((v - lo) / (hi - lo), 0, 1.2)) * (bottom - top);
+  const reach = CX * 1.05 * reveal;
+  c.save(); c.globalAlpha = alpha; c.beginPath(); c.rect(CX - reach, 0, 2 * reach, H); c.clip();
+  if (shade > 0) {
+    const l = mix(mid, p.band[0], shade), r = mix(mid, p.band[1], shade);
+    c.fillStyle = BLUE; c.globalAlpha = 0.13 * alpha; c.fillRect(x(l), top - 30, x(r) - x(l), bottom - top + 30); c.globalAlpha = alpha;
+  }
+  c.beginPath(); f.forEach((v, i) => (i ? c.lineTo(x(v), y(p.v[i])) : c.moveTo(x(v), y(p.v[i]))));
+  c.strokeStyle = BLUE; c.lineWidth = 3.5; c.lineJoin = "round"; c.stroke();
+  c.restore();
+  return { x, y };
+}
+
+const num = (v, digits = 1) => v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+function reading(label, value, unit, x, t, digits) {
+  const e = out(t / 0.7);
+  text(num(value * e, digits) + unit, x, 985 + (1 - e) * 40, 76, { align: "center", face: "Mono", alpha: t / 0.15 });
+  text(label, x, 1035 + (1 - e) * 40, 30, { align: "center", color: DIM, alpha: t / 0.15, track: -0.01 });
+}
+
+function fall(k, t, alpha) {
+  const g = D.fall[k], scale = 1.12 + t * 0.03, h = g.height * 4;
+  c.save(); c.globalAlpha = alpha; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high";
+  c.translate(CX, CY); c.scale(scale, scale);
+  const y = -h + H / 2 + 40 + t * 150;
+  c.drawImage(g, -CX, y, W, h); c.restore();
+}
+
+const SCENES = [
+  [0, 4, (t) => {                                       // the carrier arrives
+    spine(H * 1.02 * spring(t - 0.25, 7, 5));
+    split("The air", "is full.", t, 1, 3.95);
+  }],
+  [4, 8, (t) => {                                       // what it looks like
+    fall(t < 2 ? 0 : 1, t < 2 ? t : t - 2, t < 2 ? 0.95 : 0.4);
+    spine(H * 1.02);
+    split("Most of it", "looks like noise.", t, 1.5, 3.95, { size: 140 });
+  }],
+  [8, 13, (t) => {                                      // measured
+    const p = D.qpsk.psd, lift = inout((t - 1.7) / 0.5);
+    psd(p, inout((t - 0.05) / 1.5), { top: 300, bottom: mix(900, 820, lift), shade: out((t - 1.75) / 0.6) });
+    spine(mix(H * 1.02, 700, inout((t - 1.6) / 0.6)), CX, mix(CY, 490, inout((t - 1.6) / 0.6)));
+    split("Measured,", "not guessed.", t, 0.5, 1.95, { size: 120, y: 190 });
+    [["Symbol rate", D.qpsk.rate / 1e3, " kBd", 1], ["Carrier offset", D.qpsk.carrier / 1e3, " kHz", 2], ["Bandwidth", D.qpsk.obw / 1e3, " kHz", 1], ["SNR", D.qpsk.snr, " dB", 1]]
+      .forEach(([k, v, u, d], i) => t > 2 + i * BEAT && reading(k, v, u, 330 + i * 420, t - 2 - i * BEAT, d));
+  }],
+  [13, 18, (t) => {                                     // the carrier is tracked and the cloud locks
+    const lock = inout((t - 0.7) / 1.4), r = 330, grow = spring(t, 7, 5);
+    c.globalAlpha = 0.9 * grow; c.fillStyle = "#26313b"; c.fillRect(CX - r * 1.45 * grow, CY - 1.5, 2 * r * 1.45 * grow, 3); c.globalAlpha = 1;
+    spine(mix(H, 2 * r * 1.45, out(t / 0.6)), CX, CY, 5);
+    const pts = D.qpsk.points, spin = (1 - lock) ** 1.5;
+    c.fillStyle = BLUE; c.globalAlpha = 0.62 * clamp(t / 0.3);
+    for (let i = 0; i < pts.length; i++) {
+      const turn = spin * (i * 0.0131 * 6.283 + t * 5), k = 1 + spin * 0.35 * Math.sin(i * 12.9898);
+      const [a, b] = pts[i], q = k * r;
+      c.beginPath(); c.arc(CX + q * (a * Math.cos(turn) - b * Math.sin(turn)), CY - q * (a * Math.sin(turn) + b * Math.cos(turn)), 3.4, 0, 7); c.fill();
+    }
+    c.globalAlpha = 1;
+    if (t > 2) {
+      const e = out((t - 2) / 0.5), e2 = out((t - 2.5) / 0.6);
+      text("QPSK", mix(120, 150, e), CY + 48, 150, { alpha: e });
+      text(num(100 * D.qpsk.confidence * mix(0.8, 1, e2), 1) + "%", W - mix(120, 150, e2), CY + 24, 104, { alpha: e2, align: "right", face: "Mono" });
+      text("confidence", W - mix(120, 150, e2), CY + 78, 34, { alpha: e2, align: "right", color: DIM, track: -0.01 });
+    }
+  }],
+  [18, 21.5, (t) => {                                   // ten names, one cut each
+    const names = [["BP", "SK"], ["QP", "SK"], ["8P", "SK"], ["16", "QAM"], ["64", "QAM"], ["PA", "M4"], ["GF", "SK"], ["AM", "DSB"], ["WB", "FM"], ["OF", "DM"]];
+    const i = Math.min(Math.floor(t / (BEAT / 2)), 10);
+    if (i < 10) {
+      const e = out((t - i * BEAT / 2) / 0.16), flip = i % 2;
+      c.fillStyle = flip ? INK : GROUND; c.fillRect(0, 0, W, H);
+      spine(H * 1.02, CX, CY, 9);
+      const o = { color: flip ? GROUND : INK, track: -0.045 };
+      text(names[i][0], CX - 34 - (1 - e) * 26, CY + 136, 400, { ...o, align: "right" });
+      text(names[i][1], CX + 38 + (1 - e) * 26, CY + 136, 400, o);
+    } else { spine(H * 1.02); split("Ten kinds", "of signal.", t, 2.5, 3.6); }
+  }],
+  [21.5, 26, (t) => {                                   // what is wrong with it
+    const p = D.bpsk.psd, e = t - 1.5;
+    const at = psd(p, inout(t / 0.9), { top: 330, bottom: 940, alpha: 1 });
+    spine(H * 1.02);
+    split("It finds", "what's wrong.", t, 0.1, 1.5, { size: 120, y: 200 });
+    D.bpsk.faults.forEach((q, i) => {
+      const s = e - i * 2 * BEAT; if (s < 0) return;
+      if (q.freq !== null) {
+        const x = at.x(q.freq), k = spring(s, 9, 10), y = at.y(p.v[q.bin]) - 34 - (1 - k) * 120;
+        c.fillStyle = RED; c.beginPath(); c.moveTo(x, y + 26); c.lineTo(x - 17, y - 6); c.lineTo(x + 17, y - 6); c.fill();
+      }
+      if (s < 2 * BEAT || i === D.bpsk.faults.length - 1) split(q.name, q.value, s, 0, i === D.bpsk.faults.length - 1 ? 9 : 2 * BEAT + 0.02, { size: 120, y: 200, color: INK, stagger: 0.05 });
+    });
+  }],
+  [26, 29.5, (t) => {                                   // the bits themselves
+    const size = 44, cols = 54, rows = 23, shown = Math.floor(cols * rows * inout(t / 1.7)), fade = 1 - 0.8 * inout((t - 1.6) / 0.3);
+    c.font = `${size}px Mono`; c.letterSpacing = "0px"; c.textAlign = "center"; c.textBaseline = "alphabetic";
+    for (let i = 0; i < shown; i++) {
+      // Each row fills outwards from the carrier.
+      const k = i % cols, side = k % 2 ? 1 : -1, x = CX + side * (22 + ((k >> 1) + 0.5) * 35), y = 50 + ((i / cols) | 0) * 46;
+      const b = D.qpsk.bits[i % D.qpsk.bits.length];
+      c.globalAlpha = (b === "1" ? 0.95 : 0.38) * fade; c.fillStyle = shown - i < 60 ? INK : BLUE; c.fillText(b, x, y);
+    }
+    c.globalAlpha = 1; spine(H * 1.02);
+    split("Down to", "the bits.", t, 1.6, 3.6, { size: 170 });
+  }],
+  [29.5, 33, (t) => {                                   // the product
+    const e = out(t / 1), w = 1500 * mix(0.9, 1.03, e) * (1 + t * 0.008), h = (w * D.ui.height) / D.ui.width, y = mix(H, 250, e);
+    spine(mix(H * 1.02, 0, inout(t / 0.4)));
+    text("Your machine. Nothing leaves it.", CX, 160 + (1 - out((t - 0.4) / 0.6)) * 40, 92, { align: "center", alpha: (t - 0.4) / 0.35 });
+    c.save(); c.beginPath(); c.roundRect(CX - w / 2, y, w, h, 14); c.clip(); c.imageSmoothingQuality = "high";
+    c.drawImage(D.ui, CX - w / 2, y, w, h); c.restore();
+    c.strokeStyle = "#33404b"; c.lineWidth = 2; c.beginPath(); c.roundRect(CX - w / 2, y, w, h, 14); c.stroke();
+  }],
+  [33, 36, (t) => {                                     // the mark assembles from the carrier
+    const s = 5.2, y0 = 235, grow = spring(t - 0.1, 8, 8), wing = spring(t - 0.5, 8, 9);
+    c.save(); c.translate(CX - 32 * s, y0); c.scale(s, s);
+    for (const side of [1, -1]) {
+      c.save(); c.translate(32, 56); c.scale(side * wing, wing); c.fillStyle = BLUE; c.fill(new Path2D(D.wing)); c.restore();
+    }
+    c.fillStyle = AMBER; c.beginPath(); c.roundRect(29.5, 32 - 26 * grow, 5, 52 * grow, 2.5); c.fill(); c.restore();
+    const e = out((t - 1) / 0.6);
+    text("Sideband", CX, 760 + (1 - e) * 50, 170, { align: "center", alpha: (t - 1) / 0.25 });
+    text("Hear what the signal is saying.", CX, 850 + (1 - out((t - 1.4) / 0.6)) * 30, 46, { align: "center", color: DIM, alpha: (t - 1.4) / 0.3, track: -0.015 });
+  }],
+];
+
+window.render = (t) => {
+  c.globalAlpha = 1; c.fillStyle = GROUND; c.fillRect(0, 0, W, H);
+  const s = SCENES.find(([a, b]) => t >= a && t < b);
+  if (s) s[2](t - s[0]);
+};
+if (location.hash === "#play") window.ready.then(() => { const t0 = performance.now(); (function go() { render(((performance.now() - t0) / 1e3) % DURATION); requestAnimationFrame(go); })(); });
+</script>

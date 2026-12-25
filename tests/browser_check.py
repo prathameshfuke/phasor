@@ -40,6 +40,8 @@ with sync_playwright() as p:
         settled(page, d["filename"])
         expect(page.locator("dl dd").first).to_have_text(d["truth"]["modulation"])
         page.screenshot(path=OUT / f"{Path(d['filename']).stem}.png", full_page=True)
+        report = page.get_by_role("link", name="JSON").get_attribute("href")
+        (OUT / f"{Path(d['filename']).stem}.json").write_bytes(page.request.get(URL + report).body())
 
     with page.expect_download() as got:
         page.get_by_role("link", name="Export report").click()
