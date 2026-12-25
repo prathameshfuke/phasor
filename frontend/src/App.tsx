@@ -89,8 +89,9 @@ const Skeleton = ({ name }: { name: string }) => (
 );
 
 const Mark = () => (
-  <svg viewBox="0 0 32 32" className="size-7" aria-hidden="true" fill="none" strokeWidth="3.2" strokeLinecap="round">
-    <path stroke="var(--color-ink)" d="M16 4v24" /><path stroke="var(--color-cool)" d="M9.5 10v12M22.5 10v12M3.5 14v4M28.5 14v4" />
+  <svg viewBox="0 0 64 64" className="size-8" aria-hidden="true">
+    <rect x="29.5" y="6" width="5" height="52" rx="2.5" fill="var(--color-accent)" />
+    <path fill="var(--color-cool)" d="M39 56V24c1.5 17 8 29 22 32ZM25 56V24C23.5 41 16 53 3 56Z" />
   </svg>
 );
 
@@ -107,8 +108,8 @@ function Uploader({ busy, onFile }: { busy: boolean; onFile: (f: File, rate: str
       <button type="button" disabled={busy} onClick={() => input.current?.click()} onDrop={drop}
         onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
         className={`h-full w-full cursor-pointer rounded-md border border-dashed px-3 py-6 ${over ? "border-person bg-person-soft" : "border-edge bg-deep hover:border-dim"}`}>
-        <span className="block font-medium">Drop a recording here</span>
-        <span className="block text-[13px] text-dim">or click to choose .iq or .wav</span>
+        <span className="block font-medium whitespace-nowrap">Drop a recording here</span>
+        <span className="block text-[13px] whitespace-nowrap text-dim">or click to choose .iq or .wav</span>
       </button>
       <input ref={input} type="file" className="hidden" aria-label="Recording" accept=".iq,.bin,.cf32,.cfile,.fc32,.cs16,.sc16,.cu8,.wav"
         onChange={(e) => { take(e.target.files?.[0]); e.target.value = ""; }} />

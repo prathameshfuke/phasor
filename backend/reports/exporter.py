@@ -51,7 +51,7 @@ def to_markdown(r: dict) -> str:
     def cell(s: str) -> str:
         return s.replace("|", "\\|").replace("\n", " ")
 
-    out = [f"# Signal analysis: {cell(r['filename'])}", "", f"{r['created']} · analysis `{r['analysis_id']}`", "",
+    out = [f"# Signal analysis: {cell(r['filename'])}", "", f"{r['created']}, analysis `{r['analysis_id']}`", "",
            "| Parameter | Value |", "|---|---|", *(f"| {k} | {cell(v)} |" for k, v in _rows(r)), "", "## Anomalies", ""]
     if r["anomalies"]:
         out += ["| Severity | Type | Finding |", "|---|---|---|",
@@ -111,7 +111,7 @@ th,td{{text-align:left;padding:7px 12px 7px 0;border-bottom:1px solid #e3e6ea;ve
 td{{font-variant-numeric:tabular-nums}}pre{{white-space:pre-wrap;word-break:break-all;background:#f3f5f7;padding:12px}}
 svg{{width:100%;height:auto;margin-top:20px}}svg text{{font:11px system-ui;fill:#5b6672}}.high{{color:#b3261e;font-weight:700}}
 .medium{{color:#8a5300;font-weight:700}}@media print{{body{{margin:0}}}}</style>
-<h1>{e(r['filename'])}</h1><small>{e(r['created'])} · analysis {e(r['analysis_id'])}</small>
+<h1>{e(r['filename'])}</h1><small>{e(r['created'])}, analysis {e(r['analysis_id'])}</small>
 {_psd_svg(r)}<small>Power spectral density, dBFS per bin. Shaded: 99% occupied bandwidth.</small>
 <h2>Parameters</h2><table>{rows}</table><h2>Anomalies</h2>{found}
 <h2>Demodulation</h2><p>{e(d['note'])}</p>{bits}<p>Blind FEC and interleaver analysis was not performed.</p>

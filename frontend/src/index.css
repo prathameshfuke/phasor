@@ -34,7 +34,8 @@ h1, h2 { line-height: 1.2; letter-spacing: -0.01em; }
 /* What the instrument measured. */
 .num { font-family: var(--font-outlier); font-variant-numeric: tabular-nums slashed-zero; }
 button, a, summary { transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out); }
-button:disabled { cursor: progress; opacity: 0.55; }
+button:active:not(:disabled), a:active { background-color: var(--color-accent-soft); color: var(--color-ink); }
+button:disabled { cursor: progress; color: var(--color-muted); background-color: var(--color-paper-2); opacity: 0.7; }
 
 .busy-bar { animation: sweep 1.1s var(--ease-in-out) infinite; }
 @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(350%); } }
