@@ -30,7 +30,7 @@ def windows(cap: Capture, par: Parameters) -> np.ndarray:
     x = cap.active
     x = x * np.exp(-2j * np.pi * par.cfo_hz / cap.fs * np.arange(len(x)))
     if par.obw_hz < 0.1 * cap.fs:
-        x = resample_poly(x, 1, int(0.2 * cap.fs / par.obw_hz))
+        x = resample_poly(x, 1, max(1, min(int(0.2 * cap.fs / par.obw_hz), len(x) // (4 * WINDOW))))
     if len(x) < WINDOW:
         x = np.resize(x, WINDOW)
     starts = np.arange(0, len(x) - WINDOW + 1, HOP)

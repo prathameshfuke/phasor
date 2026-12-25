@@ -159,10 +159,12 @@ def _symbol_rate(y: np.ndarray, fs: float, obw: float) -> tuple[float | None, st
     for name, feature in (("squared envelope", np.abs(y) ** 2), ("squared instantaneous frequency", inst ** 2)):
         n = len(feature)
         p = np.abs(sfft.rfft((feature - feature.mean()) * np.hanning(n))) ** 2
-        lo, hi = int(0.35 * obw * n / fs), min(int(1.1 * obw * n / fs), len(p) - 2)
+        lo, hi = int(0.35 * obw * n / fs), min(int(1.4 * obw * n / fs), len(p) - 2)
         if hi - lo < 32:
             continue
-        ratio = p[lo:hi] / (median_filter(p[lo:hi], 101, mode="nearest") + EPS)
+        # Compare with the higher of the two sides, so the edge of an audio spectrum is not taken for a line.
+        med = np.pad(median_filter(p[: hi + 200], 101, mode="nearest"), 56, mode="edge")
+        ratio = p[lo:hi] / (np.maximum(med[lo:hi], med[lo + 112:hi + 112]) + EPS)
         i = int(np.argmax(ratio))
         if ratio[i] > best[0]:
             best = (float(ratio[i]), (lo + i + _parabolic(p, lo + i)) * fs / n, name)
@@ -216,6 +218,13 @@ def extract(cap: Capture) -> Parameters:
     in_band = float(np.maximum(p[inside] - floor, 0).sum())
     carrier = next((q for q in lines if abs(q.freq_hz - (lo + hi) / 2) < 0.1 * obw
                     and q.power > 0.33 * in_band), None)
+    if carrier is None and lines:
+        # Sidebands can be buried in noise: a line holding most of the power is then the signal itself.
+        top = max(lines, key=lambda q: q.power)
+        contained = lo - 0.1 * obw <= top.freq_hz <= hi + 0.1 * obw
+        if top.power > 3 * (in_band - top.power * contained):
+            carrier, in_band, obw = top, top.power, 4 * (f[1] - f[0])
+            lo, hi, bw3 = top.freq_hz - obw / 2, top.freq_hz + obw / 2, 1.5 * (f[1] - f[0])
     spurs = [q for q in lines if q is not carrier]
     signal = max(in_band - sum(q.power for q in spurs if lo <= q.freq_hz <= hi), EPS)
     noise = max(floor * len(p), EPS)
@@ -238,13 +247,15 @@ def extract(cap: Capture) -> Parameters:
         y = channelize(x, fs, cfo, width, slope, notches)
     if order:
         cfo += _power_line(y, fs, order, reach)[0]
-    rate, rate_method = _symbol_rate(y, fs, obw)
+    useful = _cyclic_prefix(y, fs, obw)
+    # OFDM has cyclic lines of its own, at multiples of its block rate; they are not a single-carrier clock.
+    rate, rate_method = (None, "cyclic prefix found: OFDM") if useful else _symbol_rate(y, fs, obw)
     return Parameters(
         freqs=f, psd=p, noise_floor=floor, band_hz=(lo, hi), obw_hz=obw, bw3_hz=bw3,
         snr_db=float(db(signal / noise)), snr_inband_db=float(db(signal / noise * fs / obw)),
         cfo_hz=cfo, cfo_method=method, cfo_order=order, drift_hz_s=slope, drift_sigma=sigma,
         symbol_rate=rate, symbol_rate_method=rate_method, symbol_rate_autocorr=_symbol_rate_autocorr(y, fs, obw),
-        lines=spurs, ofdm_useful_samples=_cyclic_prefix(y, fs, obw))
+        lines=spurs, ofdm_useful_samples=useful)
 
 
 def spectrogram(x: np.ndarray, nfft: int = 256, rows: int = 256) -> np.ndarray:
