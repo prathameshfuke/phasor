@@ -127,9 +127,9 @@ export function Spectrum({ a }: { a: Analysis }) {
             {near && <span className="text-bad"> {near.type.replaceAll("_", " ")}</span>}</>}
         </p>
       </header>
-      <div ref={box} onPointerMove={move} onPointerLeave={() => setAt(null)} className="relative cursor-crosshair">
+      <div ref={box} onPointerMove={move} onPointerLeave={() => setAt(null)} className="relative flex grow cursor-crosshair flex-col">
         <Plot draw={drawPsd} className="h-56" label={`Power spectral density. 99% occupied bandwidth ${si(a.parameters.obw_hz, "Hz")}.`} />
-        <Plot draw={drawWaterfall} className="h-64" label="Waterfall: power over time and frequency" />
+        <div className="relative min-h-64 grow"><Plot draw={drawWaterfall} className="absolute inset-0 h-full" label="Waterfall: power over time and frequency" /></div>
         {at !== null && <div className="pointer-events-none absolute inset-y-0 w-px bg-ink/60"
           style={{ left: `calc(${LEFT}px + (100% - ${LEFT + RIGHT}px) * ${at})` }} />}
       </div>
@@ -163,9 +163,9 @@ export function Constellation({ a }: { a: Analysis }) {
         <h2 className="font-medium">Constellation</h2>
         <p className="num text-[13px] text-dim">{ideal.length ? "rings mark ideal points" : "baseband samples"}</p>
       </header>
-      <Plot draw={draw} className="h-72 px-4" label={`I against Q, ${points.length} points`} />
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-3 px-4 pt-3 pb-4">
-        <div className="col-span-2 flex items-baseline justify-between gap-3">
+      <div className="px-4"><Plot draw={draw} className="h-72" label={`I against Q, ${points.length} points`} /></div>
+      <dl className="grid gap-y-1.5 px-4 pt-3 pb-4">
+        <div className="flex items-baseline justify-between gap-3">
           <dt className="text-dim">{d.evm_kind === "frequency deviation error" ? "Deviation error" : "EVM"}</dt>
           <dd className="num text-xl font-medium">{d.evm_percent === null ? "n/a" : `${d.evm_percent.toFixed(1)}%`}</dd>
         </div>
