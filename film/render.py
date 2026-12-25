@@ -1,6 +1,6 @@
-"""Render the film:  python film/render.py [--stills]     needs ffmpeg, playwright, pillow and numpy
+"""Render the film:  python film/render.py [--stills | --graphics]     needs ffmpeg, playwright, pillow and numpy
 
-Reads the analyses and screenshot written by tests/browser_check.py (screens/), writes film/sideband.mp4 and docs/film.webp.
+Reads the analyses and screenshot written by tests/browser_check.py (screens/), writes film/sideband.mp4 and docs/*.webp.
 """
 import functools
 import http.server
@@ -14,6 +14,7 @@ from concurrent.futures import ProcessPoolExecutor
 from contextlib import contextmanager
 from pathlib import Path
 
+import numpy as np
 from PIL import Image
 from playwright.sync_api import sync_playwright
 
@@ -21,7 +22,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 FPS, WORKERS = 60, 3  # every frame depends only on its time, so browsers can share the work
 STILLS = (0.6, 1.6, 3, 4.8, 6.8, 8.7, 9.4, 11, 12.7, 13.4, 14.5, 17, 18.1, 19.1, 20.1, 21, 22.4, 23.6, 24.6, 25.8, 26.9, 28.6, 30, 32, 33.4, 34.2, 35.5)
-WING = "M7 0V-32C8.500 -15 15 -3 29 0Z"
+WING = "M7.5 0V-34C9 -15 15.5 -3 29.5 0Z"
 
 
 def data() -> None:
@@ -39,10 +40,12 @@ def data() -> None:
         {"name": "LO leakage", "value": f"{leak['metric_value']:.0f} dB", "freq": leak["freq_hz"], "bin": nearest(leak["freq_hz"])},
         {"name": "Spur", "value": f"{spur['freq_hz'] / 1e3:+.0f} kHz", "freq": spur["freq_hz"], "bin": nearest(spur["freq_hz"])}]
     p = qpsk["parameters"]
+    raw = np.fromfile(ROOT / "demo_captures" / "clean_qpsk_100ksps.iq", "<f4", 2 * 220).reshape(-1, 2)
+    wave = {k: (raw[:, i] / np.abs(raw).max()).round(3).tolist() for i, k in enumerate("iq")}
     (HERE / "data.json").write_text(json.dumps({
-        "wing": WING, "waterfalls": [ofdm["spectrogram"]["db"], bpsk["spectrogram"]["db"]],
+        "wing": WING, "metrics": json.loads((ROOT / "models" / "metrics.json").read_text()), "wave": wave, "ofdm": psd(ofdm), "waterfalls": [ofdm["spectrogram"]["db"], bpsk["spectrogram"]["db"]],
         "qpsk": {"psd": psd(qpsk), "rate": p["symbol_rate_baud"], "carrier": p["carrier_hz"], "obw": p["obw_hz"], "snr": p["snr_db"],
-                 "confidence": qpsk["modulation"]["confidence"], "points": qpsk["constellation"]["points"],
+                 "confidence": qpsk["modulation"]["confidence"], "top3": qpsk["modulation"]["top3"], "points": qpsk["constellation"]["points"],
                  "bits": qpsk["demodulation"]["bits"]["binary"]},
         "bpsk": {"psd": psd(bpsk), "faults": faults}}))
     Image.open(ROOT / "screens" / "clean_qpsk_100ksps.png").convert("RGB").crop((0, 0, 2880, 1800)).save(HERE / "ui.png")
@@ -53,7 +56,7 @@ class Quiet(http.server.SimpleHTTPRequestHandler):
 
 
 @contextmanager
-def film():
+def film(page_name: str = "film.html"):
     server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=HERE))
     threading.Thread(target=server.serve_forever, daemon=True).start()
     with sync_playwright() as p:
@@ -61,13 +64,13 @@ def film():
         page = browser.new_page(viewport={"width": 1920, "height": 1080})
         errors: list[str] = []
         page.on("pageerror", lambda e: errors.append(str(e)))
-        page.goto(f"http://127.0.0.1:{server.server_port}/film.html")
+        page.goto(f"http://127.0.0.1:{server.server_port}/{page_name}")
         page.evaluate("window.ready")
         yield page
         browser.close()
     server.shutdown()
     if errors:
-        raise RuntimeError(f"film.html: {errors[0]}")
+        raise RuntimeError(f"{page_name}: {errors[0]}")
 
 
 def draw(folder: str, frames: list[tuple[str, float]]) -> int:
@@ -81,6 +84,13 @@ def draw(folder: str, frames: list[tuple[str, float]]) -> int:
 def main() -> None:
     run = lambda *a: subprocess.run([shutil.which("ffmpeg"), "-y", "-loglevel", "error", *map(str, a)], check=True)  # noqa: E731
     data()
+    if "--graphics" in sys.argv:
+        (ROOT / "docs").mkdir(exist_ok=True)
+        with film("graphics.html") as page, tempfile.TemporaryDirectory() as folder:
+            for name in ("cover", "how", "results"):
+                page.locator(f"#{name}").screenshot(path=f"{folder}/{name}.png")
+                Image.open(f"{folder}/{name}.png").save(ROOT / "docs" / f"{name}.webp", quality=90, method=6)
+        return
     with tempfile.TemporaryDirectory() as folder:
         if "--stills" in sys.argv:
             draw(folder, [(f"{i:04d}", t) for i, t in enumerate(STILLS)])

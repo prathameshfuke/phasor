@@ -1,0 +1,93 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>README graphics</title>
+<style>
+  @font-face { font-family: Host; src: url(fonts/host-500.woff2); }
+  @font-face { font-family: Mono; src: url(fonts/mono-400.woff2); }
+  :root { --ground: #0b0f13; --panel: #12181e; --line: #2a343d; --ink: #eef1f4; --dim: #9aa6b1; --blue: #7cc0f8; --amber: #f7b955; --red: #f4736c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #000; color: var(--ink); font: 22px/1.4 Host; }
+  figure { margin: 0 0 40px; width: 1600px; background: var(--ground); position: relative; overflow: hidden; }
+  h1, h2, h3, p { margin: 0; font-weight: 400; letter-spacing: -.02em; }
+  .mono { font-family: Mono; letter-spacing: 0; }
+  .dim { color: var(--dim); }
+  canvas { display: block; }
+  #cover { height: 640px; }
+  #cover canvas { position: absolute; inset: 0; }
+  #cover div { position: absolute; left: 84px; top: 150px; width: 640px; }
+  #cover h1 { font-size: 138px; line-height: 1; letter-spacing: -.045em; margin-top: 34px; }
+  #cover p { font-size: 35px; line-height: 1.25; margin-top: 26px; color: #c9d1d8; }
+  #how { display: grid; grid-template-columns: repeat(5, 1fr); gap: 1px; background: var(--line); border: 1px solid var(--line); }
+  #how section { background: var(--panel); padding: 26px 24px 28px; }
+  #how h3 { font-size: 32px; } #how p { color: var(--dim); font-size: 20px; line-height: 1.35; margin-top: 8px; min-height: 81px; }
+  #how canvas { margin-top: 22px; }
+  #results { display: grid; grid-template-columns: 880px 1fr; gap: 1px; background: var(--line); border: 1px solid var(--line); }
+  #results section { background: var(--panel); padding: 30px 34px; }
+  #results h3 { font-size: 30px; } #results p { color: var(--dim); font-size: 20px; margin-top: 4px; }
+  svg text { font: 18px Mono; fill: var(--dim); }
+</style>
+<figure id="cover"><canvas width="1600" height="640"></canvas>
+  <div><svg viewBox="3 6 58 52" width="136"><rect x="29" y="6" width="6" height="52" rx="3" fill="#f7b955"/><path fill="#7cc0f8" d="M39.5 56V22c1.5 19 8 31 22 34ZM24.5 56V22C23 41 16.5 53 2.5 56Z"/></svg>
+    <h1>Sideband</h1><p>Give it a radio recording. It tells you what is in it.</p></div></figure>
+<figure id="how"></figure>
+<figure id="results"></figure>
+<script>
+const css = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const [BLUE, AMBER, RED, LINE, INK, DIM] = ["--blue", "--amber", "--red", "--line", "--ink", "--dim"].map(css);
+const V = [[68, 1, 84], [72, 40, 120], [62, 74, 137], [49, 104, 142], [38, 130, 142], [31, 158, 137], [53, 183, 121], [110, 206, 88], [181, 222, 43], [253, 231, 37]];
+function fall(rows) {
+  const flat = rows.flat().sort((a, b) => a - b), lo = flat[(flat.length * .05) | 0], hi = flat[(flat.length * .998) | 0];
+  const cv = Object.assign(document.createElement("canvas"), { width: rows[0].length, height: rows.length }), img = new ImageData(cv.width, cv.height);
+  rows.forEach((r, j) => r.forEach((v, i) => { const x = Math.min(Math.max((v - lo) / (hi - lo), 0), 1) * 8.999, k = x | 0;
+    img.data.set([0, 1, 2].map((n) => V[k][n] + (V[k + 1][n] - V[k][n]) * (x - k)).concat(255), 4 * (j * cv.width + i)); }));
+  cv.getContext("2d").putImageData(img, 0, 0);
+  return cv;
+}
+function trace(c, p, x0, y0, w, h, { band, width = 2.5, zoom = 1 } = {}) {
+  const f = p.f, mid = (f[0] + f.at(-1)) / 2, span = (f.at(-1) - f[0]) / zoom, hi = Math.max(...p.v) + 2, lo = p.floor - 6;
+  const x = (v) => x0 + ((v - mid) / span + .5) * w, y = (v) => y0 + h - Math.min(Math.max((v - lo) / (hi - lo), 0), 1) * h;
+  c.save(); c.beginPath(); c.rect(x0, y0 - 40, w, h + 42); c.clip();
+  if (band) { c.fillStyle = BLUE; c.globalAlpha = .16; c.fillRect(x(p.band[0]), y0, x(p.band[1]) - x(p.band[0]), h); c.globalAlpha = 1; }
+  c.beginPath(); f.forEach((v, i) => c[i ? "lineTo" : "moveTo"](x(v), y(p.v[i]))); c.strokeStyle = BLUE; c.lineWidth = width; c.lineJoin = "round"; c.stroke(); c.restore();
+  return { x, y };
+}
+const svg = (w, h, inner) => `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" style="margin-top:22px">${inner}</svg>`;
+
+window.ready = (async () => {
+  const D = await (await fetch("data.json")).json(), M = D.metrics;
+  await Promise.all([document.fonts.load("40px Host"), document.fonts.load("20px Mono")]);
+  // Cover: a real capture, spectrum over waterfall, on one frequency axis.
+  let c = document.querySelector("#cover canvas").getContext("2d");
+  c.imageSmoothingQuality = "high"; c.drawImage(fall(D.waterfalls[0]), 700, 300, 900, 340);
+  trace(c, D.ofdm, 700, 60, 900, 225);
+  const g = c.createLinearGradient(700, 0, 960, 0); g.addColorStop(0, css("--ground")); g.addColorStop(1, "rgba(11,15,19,0)"); c.fillStyle = g; c.fillRect(698, 0, 270, 640);
+
+  const steps = [
+    ["Read", "Any I/Q file or WAV becomes a clean complex signal", (c) => {
+      [["i", BLUE, 70], ["q", AMBER, 190]].forEach(([k, color, y]) => { c.beginPath(); D.wave[k].forEach((v, i, a) => c[i ? "lineTo" : "moveTo"](i / (a.length - 1) * 268, y - v * 52)); c.strokeStyle = color; c.lineWidth = 2.5; c.stroke(); c.fillStyle = DIM; c.font = "18px Mono"; c.fillText(k.toUpperCase(), 0, y - 48); }); }],
+    ["Measure", "Bandwidth, carrier, symbol rate and noise, from the spectrum", (c) => {
+      trace(c, D.qpsk.psd, 0, 20, 268, 180, { band: true, zoom: 2.4 }); c.fillStyle = INK; c.font = "20px Mono"; c.textAlign = "center"; c.fillText(`${(D.qpsk.obw / 1e3).toFixed(1)} kHz`, 134, 238); }],
+    ["Recognise", "A neural network names one of ten modulations", (c) => {
+      D.qpsk.top3.forEach((t, i) => { const y = 34 + i * 76; c.fillStyle = INK; c.font = "21px Host"; c.fillText(t.label, 0, y); c.textAlign = "right"; c.font = "20px Mono"; c.fillText(`${(100 * t.confidence).toFixed(1)}%`, 268, y); c.textAlign = "left"; c.fillStyle = LINE; c.fillRect(0, y + 12, 268, 10); c.fillStyle = BLUE; c.fillRect(0, y + 12, Math.max(268 * t.confidence, 2), 10); }); }],
+    ["Inspect", "Drift, leakage, spurs, clipping and dropouts are flagged", (c) => {
+      const at = trace(c, D.bpsk.psd, 0, 56, 268, 184, { zoom: 1.6 }); D.bpsk.faults.filter((q) => q.freq !== null).forEach((q) => { const x = at.x(q.freq), y = at.y(D.bpsk.psd.v[q.bin]) - 12; c.fillStyle = RED; c.beginPath(); c.moveTo(x, y); c.lineTo(x - 9, y - 17); c.lineTo(x + 9, y - 17); c.fill(); }); }],
+    ["Demodulate", "BPSK, QPSK and GFSK are taken down to the bits", (c) => {
+      c.fillStyle = LINE; c.fillRect(133, 0, 2, 178); c.fillRect(45, 88, 178, 2); c.fillStyle = BLUE; c.globalAlpha = .55; D.qpsk.points.slice(0, 900).forEach(([a, b]) => { c.beginPath(); c.arc(134 + a * 62, 89 - b * 62, 2, 0, 7); c.fill(); }); c.globalAlpha = 1; c.fillStyle = INK; c.font = "20px Mono"; c.textAlign = "center"; [0, 1].forEach((k) => c.fillText(D.qpsk.bits.slice(k * 21, k * 21 + 21), 134, 212 + k * 28)); }]];
+  steps.forEach(([title, body, draw]) => {
+    const s = document.createElement("section"); s.innerHTML = `<h3>${title}</h3><p>${body}</p>`;
+    const cv = Object.assign(document.createElement("canvas"), { width: 268, height: 244 }); s.append(cv); document.getElementById("how").append(s); draw(cv.getContext("2d")); });
+
+  // Results: accuracy against SNR, and where the errors are at 10 dB and above.
+  const W = 810, H = 440, x = (v) => 62 + (v + 10) / 30 * (W - 80), y = (v) => 14 + (1 - v) * (H - 64), curve = M.accuracy_vs_snr;
+  const at = (s) => curve.find((q) => q.snr_db === s);
+  const line = [0, .25, .5, .75, 1].map((v) => `<line x1="62" x2="${W - 18}" y1="${y(v)}" y2="${y(v)}" stroke="${LINE}"/><text x="50" y="${y(v) + 6}" text-anchor="end">${v * 100}%</text>`).join("")
+    + [-10, 0, 10, 20].map((v) => `<text x="${x(v)}" y="${H - 14}" text-anchor="middle">${v} dB</text>`).join("")
+    + `<polyline fill="none" stroke="${BLUE}" stroke-width="4" stroke-linejoin="round" points="${curve.map((q) => `${x(q.snr_db)},${y(q.accuracy)}`).join(" ")}"/>`
+    + [-5, 1, 11, 19].map(at).map((q) => `<circle cx="${x(q.snr_db)}" cy="${y(q.accuracy)}" r="7" fill="${BLUE}" stroke="#12181e" stroke-width="3"/><text x="${x(q.snr_db)}" y="${y(q.accuracy) + (q.accuracy > .8 ? 34 : -18)}" text-anchor="middle" style="fill:${INK}">${(100 * q.accuracy).toFixed(0)}%</text>`).join("");
+  const cm = M.confusion_matrix_snr_ge_10db, n = cm.length, s = 43, x0 = 92;
+  const grid = cm.map((r, i) => { const sum = r.reduce((a, b) => a + b, 0); return `<text x="${x0 - 10}" y="${i * s + 27}" text-anchor="end">${M.classes[i]}</text>` + r.map((v, j) => { const q = v / sum;
+    return `<rect x="${x0 + j * s}" y="${i * s}" width="${s - 2}" height="${s - 2}" fill="${BLUE}" opacity="${.05 + .95 * q}"/>` + (q >= .01 ? `<text x="${x0 + j * s + s / 2 - 1}" y="${i * s + 27}" text-anchor="middle" style="font-size:16px;fill:${q > .5 ? "#0b0f13" : INK}">${Math.round(100 * q)}</text>` : ""); }).join(""); }).join("");
+  document.getElementById("results").innerHTML = `<section><h3>Accuracy on 1,024-sample frames</h3><p>${M.test_frames.toLocaleString("en")} test frames, by signal-to-noise ratio</p>${svg(W, H, line)}</section>
+    <section><h3>What gets confused, at 10 dB and above</h3><p>Rows are the truth, columns the answer, in percent</p>${svg(x0 + n * s, n * s, grid)}</section>`;
+})();
+</script>
