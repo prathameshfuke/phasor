@@ -1,27 +1,41 @@
+/* Hallmark · shape: app screen · genre: modern-minimal · theme: Console (deal 2/3, seed signal-analysis-workbench-dark-4050·1ab7cfcc·2026-12-25·r0)
+ * nav: left rail with uploader and captures (by request) · signature: PSD and waterfall on one frequency axis with one crosshair · states: empty, loading, error, full · console: graphite
+ * axes: dark/grotesk-sans/chromatic-amber · posture: restrained · contrast: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P4 H4 E4 S4 R4 V4 · weakest: R, the side rail becomes a scrolling row of captures on small screens */
 @import "tailwindcss";
+@import "@fontsource/host-grotesk/latin-400.css";
+@import "@fontsource/host-grotesk/latin-500.css";
+@import "@fontsource/atkinson-hyperlegible-mono/latin-400.css";
+@import "@fontsource/atkinson-hyperlegible-mono/latin-500.css";
+@import "./tokens.css";
+@import "./base.css" layer(base);
 
-@theme {
-  --font-sans: ui-sans-serif, system-ui, "Segoe UI", Roboto, sans-serif;
-  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
-  --color-ground: #0b1118;
-  --color-panel: #111a24;
-  --color-raised: #1a2633;
-  --color-line: #24323f;
-  --color-ink: #e4ebf2;
-  --color-dim: #93a3b3;
-  --color-trace: #4f9bf0;
-  --color-spur: #ec7a45;
-  --color-good: #2fbf71;
-  --color-warn: #fbb315;
-  --color-bad: #f0625f;
+@theme inline {
+  --font-sans: var(--font-body);
+  --font-mono: var(--font-outlier);
+  --color-ground: var(--color-paper);
+  --color-panel: var(--color-paper-2);
+  --color-deep: var(--color-paper-3);
+  --color-ink: var(--color-ink);
+  --color-soft: var(--color-ink-2);
+  --color-dim: var(--color-muted);
+  --color-line: var(--color-rule);
+  --color-edge: var(--color-rule-2);
+  --color-person: var(--color-accent);
+  --color-person-ink: var(--color-accent-ink);
+  --color-person-soft: var(--color-accent-soft);
+  --color-trace: var(--color-cool);
+  --color-good: var(--color-ok);
+  --color-bad: var(--color-bad);
 }
 
-html { color-scheme: dark; }
-body { background: var(--color-ground); color: var(--color-ink); font-size: 14px; }
-.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
-:focus-visible { outline: 2px solid var(--color-trace); outline-offset: 2px; }
+body { font-size: 0.9375rem; line-height: 1.45; }
+h1, h2 { line-height: 1.2; letter-spacing: -0.01em; }
+/* What the instrument measured. */
+.num { font-family: var(--font-outlier); font-variant-numeric: tabular-nums slashed-zero; }
+button, a, summary { transition: background-color var(--dur-micro) var(--ease-out), color var(--dur-micro) var(--ease-out); }
+button:disabled { cursor: progress; opacity: 0.55; }
 
-@media (prefers-reduced-motion: no-preference) {
-  .busy-bar { animation: sweep 1.1s ease-in-out infinite; }
-  @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(350%); } }
-}
+.busy-bar { animation: sweep 1.1s var(--ease-in-out) infinite; }
+@keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(350%); } }
+@media (prefers-reduced-motion: reduce) { .busy-bar { animation: none; transform: scaleX(3); transform-origin: left; } }

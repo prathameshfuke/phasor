@@ -2,8 +2,16 @@
   "name": "sideband-ui",
   "private": true,
   "type": "module",
-  "scripts": { "dev": "vite", "build": "tsc --noEmit && vite build" },
-  "dependencies": { "react": "^19.0.0", "react-dom": "^19.0.0" },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "@fontsource/atkinson-hyperlegible-mono": "^5.0.0",
+    "@fontsource/host-grotesk": "^5.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
   "devDependencies": {
     "@tailwindcss/vite": "^4.0.0",
     "@types/react": "^19.0.0",

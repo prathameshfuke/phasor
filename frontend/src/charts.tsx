@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent } from "react";
 import { si, type Analysis } from "./api";
 
-const INK = "#e4ebf2", DIM = "#93a3b3", LINE = "#24323f", TRACE = "#4f9bf0", SPUR = "#ec7a45";
-const FONT = "11px ui-monospace, Menlo, Consolas, monospace";
+const token = (name: string) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+const INK = token("--color-ink"), DIM = token("--color-muted"), LINE = token("--color-rule"), TRACE = token("--color-cool"), SPUR = token("--color-bad");
+const FONT = `12px ${token("--font-outlier")}`;
 const LEFT = 48, RIGHT = 12; // shared, so the PSD and the waterfall line up on frequency
 
 type Draw = (c: CanvasRenderingContext2D, w: number, h: number) => void;
@@ -25,6 +26,7 @@ function Plot({ draw, label, className }: { draw: Draw; label: string; className
     paint();
     const seen = new ResizeObserver(paint);
     seen.observe(canvas);
+    document.fonts.load(FONT).then(paint);
     return () => seen.disconnect();
   }, [draw]);
   return <canvas ref={ref} role="img" aria-label={label} className={`block w-full ${className}`} />;
@@ -59,8 +61,9 @@ export function Spectrum({ a }: { a: Analysis }) {
     const x = (v: number) => LEFT + ((v - f0) / (f1 - f0)) * (w - LEFT - RIGHT);
     const y = (v: number) => top + ((peak - Math.max(v, low)) / (peak - low)) * (bottom - top);
     const [b0, b1] = a.parameters.band_hz;
-    c.fillStyle = "rgba(79,155,240,.14)";
+    c.fillStyle = TRACE; c.globalAlpha = 0.14;
     c.fillRect(x(b0), top, Math.max(x(b1) - x(b0), 1), bottom - top);
+    c.globalAlpha = 1;
     c.textAlign = "right"; c.textBaseline = "middle"; c.lineWidth = 1;
     for (const v of ticks(low, peak, 5)) {
       c.strokeStyle = LINE; c.beginPath(); c.moveTo(LEFT, y(v)); c.lineTo(w - RIGHT, y(v)); c.stroke();
@@ -116,12 +119,12 @@ export function Spectrum({ a }: { a: Analysis }) {
 
   return (
     <section aria-label="Spectrum" className="flex min-w-0 flex-col">
-      <header className="flex h-10 items-center justify-between gap-4 px-4">
-        <h2 className="font-semibold">Spectrum</h2>
-        <p className="num truncate text-xs text-dim">
+      <header className="flex h-11 items-center justify-between gap-4 px-4">
+        <h2 className="font-medium">Spectrum</h2>
+        <p className="num truncate text-[13px] text-dim">
           {at === null ? "dBFS per bin, waterfall in ms" : <>
-            <b className="font-semibold text-ink">{p[i].toFixed(1)} dBFS</b> at {si(f[i], "Hz")}
-            {near && <span className="text-spur"> {near.type.replaceAll("_", " ")}</span>}</>}
+            <b className="font-medium text-ink">{p[i].toFixed(1)} dBFS</b> at {si(f[i], "Hz")}
+            {near && <span className="text-bad"> {near.type.replaceAll("_", " ")}</span>}</>}
         </p>
       </header>
       <div ref={box} onPointerMove={move} onPointerLeave={() => setAt(null)} className="relative cursor-crosshair">
@@ -147,23 +150,24 @@ export function Constellation({ a }: { a: Analysis }) {
     c.fillStyle = DIM;
     c.textAlign = "right"; c.fillText("I", cx + half - 4, cy - 6);
     c.textAlign = "left"; c.fillText("Q", cx + 6, cy - half + 12);
-    c.fillStyle = "rgba(79,155,240,.5)";
+    c.fillStyle = TRACE; c.globalAlpha = 0.5;
     for (const [i, q] of points) if (Math.abs(i) < reach && Math.abs(q) < reach) { c.beginPath(); c.arc(x(i), y(q), 1.6, 0, 7); c.fill(); }
+    c.globalAlpha = 1;
     c.strokeStyle = INK; c.lineWidth = 1.25;
     for (const [i, q] of ideal) { c.beginPath(); c.arc(x(i), y(q), ideal.length > 16 ? 3.5 : 6, 0, 7); c.stroke(); }
   }, [points, ideal]);
 
   return (
     <section aria-label="Constellation" className="flex min-w-0 flex-col">
-      <header className="flex h-10 items-center justify-between gap-4 px-4">
-        <h2 className="font-semibold">Constellation</h2>
-        <p className="num text-xs text-dim">{ideal.length ? "rings mark ideal points" : "baseband samples"}</p>
+      <header className="flex h-11 items-center justify-between gap-4 px-4">
+        <h2 className="font-medium">Constellation</h2>
+        <p className="num text-[13px] text-dim">{ideal.length ? "rings mark ideal points" : "baseband samples"}</p>
       </header>
       <Plot draw={draw} className="h-72 px-4" label={`I against Q, ${points.length} points`} />
       <dl className="grid grid-cols-2 gap-x-4 gap-y-3 px-4 pt-3 pb-4">
         <div className="col-span-2 flex items-baseline justify-between gap-3">
           <dt className="text-dim">{d.evm_kind === "frequency deviation error" ? "Deviation error" : "EVM"}</dt>
-          <dd className="num text-xl font-semibold">{d.evm_percent === null ? "n/a" : `${d.evm_percent.toFixed(1)}%`}</dd>
+          <dd className="num text-xl font-medium">{d.evm_percent === null ? "n/a" : `${d.evm_percent.toFixed(1)}%`}</dd>
         </div>
         {d.rolloff !== null && <Pair k="Roll-off" v={d.rolloff.toFixed(2)} />}
         {d.modulation_index !== null && <Pair k="Mod. index" v={d.modulation_index.toFixed(2)} />}
