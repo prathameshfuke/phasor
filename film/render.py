@@ -1,4 +1,6 @@
-"""Render the film:  python film/render.py [--stills | --graphics]     needs ffmpeg, playwright, pillow and numpy
+"""Render the film:  python film/render.py [--stills | --graphics]     needs ffmpeg and Chrome, for example:
+
+    uv run --with playwright --with pillow --with numpy film/render.py
 
 Reads the analyses and screenshot written by tests/browser_check.py (screens/), writes film/sideband.mp4 and docs/*.webp.
 """
@@ -39,11 +41,11 @@ def data() -> None:
         {"name": "Carrier drift", "value": f"{drift['metric_value'] / 1e3:+.1f} kHz/s", "freq": None},
         {"name": "LO leakage", "value": f"{leak['metric_value']:.0f} dB", "freq": leak["freq_hz"], "bin": nearest(leak["freq_hz"])},
         {"name": "Spur", "value": f"{spur['freq_hz'] / 1e3:+.0f} kHz", "freq": spur["freq_hz"], "bin": nearest(spur["freq_hz"])}]
-    p = qpsk["parameters"]
+    p, metrics = qpsk["parameters"], ROOT / "models" / "metrics.json"
     raw = np.fromfile(ROOT / "demo_captures" / "clean_qpsk_100ksps.iq", "<f4", 2 * 220).reshape(-1, 2)
     wave = {k: (raw[:, i] / np.abs(raw).max()).round(3).tolist() for i, k in enumerate("iq")}
     (HERE / "data.json").write_text(json.dumps({
-        "wing": WING, "metrics": json.loads((ROOT / "models" / "metrics.json").read_text()), "wave": wave, "ofdm": psd(ofdm), "waterfalls": [ofdm["spectrogram"]["db"], bpsk["spectrogram"]["db"]],
+        "wing": WING, "metrics": json.loads(metrics.read_text()) if metrics.exists() else None, "wave": wave, "ofdm": psd(ofdm), "waterfalls": [ofdm["spectrogram"]["db"], bpsk["spectrogram"]["db"]],
         "qpsk": {"psd": psd(qpsk), "rate": p["symbol_rate_baud"], "carrier": p["carrier_hz"], "obw": p["obw_hz"], "snr": p["snr_db"],
                  "confidence": qpsk["modulation"]["confidence"], "top3": qpsk["modulation"]["top3"], "points": qpsk["constellation"]["points"],
                  "bits": qpsk["demodulation"]["bits"]["binary"]},

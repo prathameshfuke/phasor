@@ -47,6 +47,7 @@ The ten classes are BPSK, QPSK, 8PSK, 16QAM, 64QAM, PAM4, GFSK, AM-DSB, WBFM and
 - **Error correction and interleaving are not analysed.** `BITSTREAM_ANALYZERS` in `demodulator.py` is the place to add them: a list of functions that receive the recovered bits.
 - **Bits keep a phase ambiguity.** Without a known preamble, BPSK bits may be inverted and QPSK symbols may be rotated by a multiple of 90°.
 - **The classifier has only seen synthetic signals.** Expect lower accuracy on real recordings with multipath fading, or with modulations outside the ten classes, which it will still label as one of them.
+- **SNR of unfiltered OFDM tops out near 23 dB.** Its spectral skirts look like a noise floor, so cleaner signals are under-reported.
 - **One signal at a time.** With several emissions in a capture, the strongest is analysed.
 
 ## API

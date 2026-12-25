@@ -87,15 +87,15 @@ const num = (v, digits = 1) => v.toLocaleString("en-US", { minimumFractionDigits
 
 function reading(label, value, unit, x, t, digits) {
   const e = out(t / 0.7);
-  text(num(value * e, digits) + unit, x, 985 + (1 - e) * 40, 76, { align: "center", face: "Mono", alpha: t / 0.15 });
+  text(num(value * e, digits) + unit, x, 980 + (1 - e) * 40, 60, { align: "center", face: "Mono", alpha: t / 0.15 });
   text(label, x, 1035 + (1 - e) * 40, 30, { align: "center", color: DIM, alpha: t / 0.15, track: -0.01 });
 }
 
 function fall(k, t, alpha) {
-  const g = D.fall[k], scale = 1.12 + t * 0.03, h = g.height * 4;
+  const g = D.fall[k], scale = 1.12 + t * 0.03, h = g.height * 5.2;
   c.save(); c.globalAlpha = alpha; c.imageSmoothingEnabled = true; c.imageSmoothingQuality = "high";
   c.translate(CX, CY); c.scale(scale, scale);
-  const y = -h + H / 2 + 40 + t * 150;
+  const y = -h + H / 2 + t * 90; // new rows enter at the top
   c.drawImage(g, -CX, y, W, h); c.restore();
 }
 
@@ -107,7 +107,7 @@ const SCENES = [
   [4, 8, (t) => {                                       // what it looks like
     fall(t < 2 ? 0 : 1, t < 2 ? t : t - 2, t < 2 ? 0.95 : 0.4);
     spine(H * 1.02);
-    split("Most of it", "looks like noise.", t, 1.5, 3.95, { size: 140 });
+    split("Most of it", "looks like noise.", t, 1.5, 3.95, { size: 124 });
   }],
   [8, 13, (t) => {                                      // measured
     const p = D.qpsk.psd, lift = inout((t - 1.7) / 0.5);
@@ -115,7 +115,7 @@ const SCENES = [
     spine(mix(H * 1.02, 700, inout((t - 1.6) / 0.6)), CX, mix(CY, 490, inout((t - 1.6) / 0.6)));
     split("Measured,", "not guessed.", t, 0.5, 1.95, { size: 120, y: 190 });
     [["Symbol rate", D.qpsk.rate / 1e3, " kBd", 1], ["Carrier offset", D.qpsk.carrier / 1e3, " kHz", 2], ["Bandwidth", D.qpsk.obw / 1e3, " kHz", 1], ["SNR", D.qpsk.snr, " dB", 1]]
-      .forEach(([k, v, u, d], i) => t > 2 + i * BEAT && reading(k, v, u, 330 + i * 420, t - 2 - i * BEAT, d));
+      .forEach(([k, v, u, d], i) => t > 2 + i * BEAT && reading(k, v, u, 285 + i * 450, t - 2 - i * BEAT, d));
   }],
   [13, 18, (t) => {                                     // the carrier is tracked and the cloud locks
     const lock = inout((t - 0.7) / 1.4), r = 330, grow = spring(t, 7, 5);
@@ -151,7 +151,9 @@ const SCENES = [
   [21.5, 26, (t) => {                                   // what is wrong with it
     const p = D.bpsk.psd, e = t - 1.5;
     const at = psd(p, inout(t / 0.9), { top: 330, bottom: 940, alpha: 1 });
-    spine(H * 1.02);
+    // Drift, seen the way a waterfall shows it: the carrier leans.
+    const lean = 0.055 * spring(e, 7, 7) * (1 - inout((e - 0.7) / 0.3));
+    c.save(); c.translate(CX, CY); c.rotate(lean); spine(H * 1.1, 0, 0); c.restore();
     split("It finds", "what's wrong.", t, 0.1, 1.5, { size: 120, y: 200 });
     D.bpsk.faults.forEach((q, i) => {
       const s = e - i * 2 * BEAT; if (s < 0) return;

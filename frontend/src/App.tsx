@@ -145,8 +145,8 @@ function Results({ a }: { a: Analysis }) {
 
       <dl className="grid grid-cols-2 gap-px border-b border-line bg-line sm:grid-cols-3 xl:grid-cols-6">
         <Stat k="Modulation" v={m.label} sub={`${(100 * m.confidence).toFixed(1)}% confidence`} />
-        <Stat k="Symbol rate" v={p.symbol_rate_baud ? si(p.symbol_rate_baud, "sym/s") : "None"}
-          sub={p.symbol_rate_baud ? `from ${p.symbol_rate_method}` : p.ofdm_subcarrier_spacing_hz ? `${si(p.ofdm_subcarrier_spacing_hz, "Hz")} subcarriers` : p.symbol_rate_method} />
+        <Stat k="Symbol rate" v={p.symbol_rate_baud ? si(p.symbol_rate_baud, "Bd") : "None"}
+          sub={p.symbol_rate_baud ? p.symbol_rate_method : p.ofdm_subcarrier_spacing_hz ? `${si(p.ofdm_subcarrier_spacing_hz, "Hz")} subcarriers` : p.symbol_rate_method} />
         <Stat k={p.carrier_is_absolute ? "Carrier frequency" : "Carrier offset"} v={si(p.carrier_hz, "Hz")}
           sub={p.drift_hz_per_s ? `drifting ${si(p.drift_hz_per_s, "Hz/s")}` : p.carrier_method.replace("^2", "²").replace("^4", "⁴")} />
         <Stat k="99% bandwidth" v={si(p.obw_hz, "Hz")} sub={`${si(p.bw_3db_hz, "Hz")} at -3 dB`} />

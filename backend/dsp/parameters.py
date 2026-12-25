@@ -156,7 +156,7 @@ def _symbol_rate(y: np.ndarray, fs: float, obw: float) -> tuple[float | None, st
     inst = np.angle(y[1:] * np.conj(y[:-1]))
     inst = np.clip(inst - np.median(inst), *np.percentile(inst - np.median(inst), [1, 99]))
     best: tuple[float, float | None, str] = (30.0, None, "not detected")  # 30 = false-alarm threshold over the median
-    for name, feature in (("squared envelope", np.abs(y) ** 2), ("squared instantaneous frequency", inst ** 2)):
+    for name, feature in (("squared envelope", np.abs(y) ** 2), ("instantaneous frequency", inst ** 2)):
         n = len(feature)
         p = np.abs(sfft.rfft((feature - feature.mean()) * np.hanning(n))) ** 2
         lo, hi = int(0.35 * obw * n / fs), min(int(1.4 * obw * n / fs), len(p) - 2)
