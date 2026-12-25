@@ -131,10 +131,11 @@ depth = np.clip((t - 0.5) / 0.3, 0, 1)
 add(env * np.sin(2 * np.pi * 293.66 * t) * (1 + depth * np.cos(2 * np.pi * 146.83 * t)), 33, 0.24, send=0.6)
 add(boom(), 33.1, 0.6), add(pad((38, 50, 57, 62, 66), 2.9, 0.1, 1.2), 33.5, 0.3, send=0.6), add(pluck(86, 3), 34, 0.1, send=0.9)
 
-# A room: convolution with decaying noise.
+# A dark room: convolution with decaying noise, rolled off above 2.5 kHz so the ticks do not hiss.
 room = rng.normal(size=(int(1.8 * RATE), 2)) * np.exp(-ts(1.8) * 3.6)[:, None]
 size = 1 << int(np.ceil(np.log2(N + len(room))))
-tail = np.fft.irfft(np.fft.rfft(wet, size, axis=0) * np.fft.rfft(room, size, axis=0), size, axis=0)[:N]
+dark = 1 / (1 + (np.fft.rfftfreq(size, 1 / RATE) / 2500) ** 2)[:, None]
+tail = np.fft.irfft(dark * np.fft.rfft(wet, size, axis=0) * np.fft.rfft(room, size, axis=0), size, axis=0)[:N]
 out = mix + tail * 0.02
 out = np.tanh(1.5 * out / np.percentile(np.abs(out), 99.9)) * 0.89
 out *= np.minimum(1, (SECONDS - np.arange(N) / RATE) / 0.4)[:, None]

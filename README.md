@@ -1,8 +1,12 @@
+![Sideband. Give it a radio recording. It tells you what is in it.](docs/cover.webp)
+
 # Sideband
 
 Sideband reads a radio recording and tells you what is in it: the modulation, the symbol rate, the carrier, the bandwidth, the noise, what is wrong with the signal, and for simple digital modulations, the bits.
 
 It takes `.iq` and `.wav` files, runs on a CPU, and serves its web interface and API on one port. Nothing is loaded from the internet at run time.
+
+[![Sideband in 36 seconds. Click for the film with sound.](docs/film.webp)](film/sideband.mp4)
 
 ## Run it
 
@@ -26,6 +30,8 @@ A raw I/Q file does not carry its sample rate. Enter it, or 1 MHz is assumed and
 
 ## How it works
 
+![Read, measure, recognise, inspect, demodulate](docs/how.webp)
+
 Measurement and recognition are kept apart. Everything with a unit is measured by signal processing. The neural network only names the modulation.
 
 | Stage | Code | Method |
@@ -40,7 +46,28 @@ The ten classes are BPSK, QPSK, 8PSK, 16QAM, 64QAM, PAM4, GFSK, AM-DSB, WBFM and
 
 ## How accurate it is
 
+![Accuracy against signal-to-noise ratio, and the confusion matrix](docs/results.webp)
+
 <!-- results -->
+Whole captures of 65,536 samples, 60 at each SNR, with random symbol rate, pulse shape, carrier offset and phase noise:
+
+| SNR | Modulation correct | Symbol rate within 0.2% | Carrier error | SNR error | BPSK bit errors | QPSK bit errors | GFSK bit errors |
+|---|---|---|---|---|---|---|---|
+| 0 dB | 93% | 98% | 1.9 Hz | 0.27 dB | 0 | 7.3e-04 | 1.5e-02 |
+| 5 dB | 98% | 100% | 1.5 Hz | 0.24 dB | 0 | 0 | 0 |
+| 10 dB | 100% | 100% | 1.6 Hz | 0.24 dB | 0 | 0 | 0 |
+| 20 dB | 100% | 100% | 1.7 Hz | 0.23 dB | 0 | 0 | 0 |
+
+Errors are medians. 235 of 240 captures were named correctly, and 120 of 120 at 10 dB and above. The anomaly detectors raised no false alarms on these captures, none of which has a fault.
+
+On single 1,024-sample frames, which also carry random hardware faults, the classifier scores **86.5% at 10 dB SNR and above**, and 75.6% over the full range from -10 to 20 dB.
+<!-- /results -->
+
+SNR here is signal power over noise power in the whole sampled bandwidth. Most of a capture's bandwidth is usually empty, so the SNR inside the signal's own band is higher.
+
+A single 1,024-sample frame holds only 100 to 300 symbols, which is why QPSK is confused with 8PSK, and 16QAM with 64QAM, even without noise. The application averages up to 256 frames, and that settles most of these cases.
+
+Both tests use synthetic signals. The full numbers are in [`models/metrics.json`](models/metrics.json) and [`models/benchmark.json`](models/benchmark.json).
 
 ## What it does not do
 

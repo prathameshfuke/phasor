@@ -45,7 +45,7 @@ def data() -> None:
     raw = np.fromfile(ROOT / "demo_captures" / "clean_qpsk_100ksps.iq", "<f4", 2 * 220).reshape(-1, 2)
     wave = {k: (raw[:, i] / np.abs(raw).max()).round(3).tolist() for i, k in enumerate("iq")}
     (HERE / "data.json").write_text(json.dumps({
-        "wing": WING, "metrics": json.loads(metrics.read_text()) if metrics.exists() else None, "wave": wave, "ofdm": psd(ofdm), "waterfalls": [ofdm["spectrogram"]["db"], bpsk["spectrogram"]["db"]],
+        "wing": WING, "metrics": json.loads(metrics.read_text()), "benchmark": json.loads((metrics.parent / "benchmark.json").read_text()), "wave": wave, "ofdm": psd(ofdm), "waterfalls": [ofdm["spectrogram"]["db"], bpsk["spectrogram"]["db"]],
         "qpsk": {"psd": psd(qpsk), "rate": p["symbol_rate_baud"], "carrier": p["carrier_hz"], "obw": p["obw_hz"], "snr": p["snr_db"],
                  "confidence": qpsk["modulation"]["confidence"], "top3": qpsk["modulation"]["top3"], "points": qpsk["constellation"]["points"],
                  "bits": qpsk["demodulation"]["bits"]["binary"]},
@@ -106,7 +106,7 @@ def main() -> None:
             assert sum(pool.map(draw, [folder] * WORKERS, [frames[k::WORKERS] for k in range(WORKERS)])) == len(frames)
         out = HERE / "sideband.mp4"
         run("-framerate", FPS, "-i", f"{folder}/%04d.jpg", "-i", HERE / "music.wav", "-c:v", "libx264", "-preset", "medium", "-crf", 18,
-            "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "256k", "-t", seconds, "-movflags", "+faststart", out)
+            "-pix_fmt", "yuv420p", "-af", "loudnorm=I=-14:TP=-1.5:LRA=9,aresample=48000", "-c:a", "aac", "-b:a", "256k", "-t", seconds, "-movflags", "+faststart", out)
         # GitHub does not play repository videos inside a README, so a silent moving preview links to the film.
         first, *rest = [Image.open(f"{folder}/{n}.jpg").resize((960, 540), Image.LANCZOS) for n, _ in frames[:: FPS // 10]]
         (ROOT / "docs").mkdir(exist_ok=True)
