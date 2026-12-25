@@ -18,7 +18,7 @@ Whole captures of 65,536 samples, 60 at each SNR, with random symbol rate, pulse
 
 Errors are medians. 235 of 240 captures were named correctly, and 120 of 120 at 10 dB and above. The anomaly detectors raised no false alarms on these captures, none of which has a fault.
 
-On single 1,024-sample frames, which also carry random hardware faults, the classifier scores **86.5% at 10 dB SNR and above**, and 75.6% over the full range from -10 to 20 dB.
+On single 1,024-sample frames, which also carry random hardware faults, the classifier scores **95.2% at 10 dB SNR and above**, and 82.0% over the full range from -10 to 20 dB.
 <!-- /results -->
 
 F1 score for each class on single frames, over the full SNR range:
@@ -26,13 +26,21 @@ F1 score for each class on single frames, over the full SNR range:
 <!-- f1 -->
 | BPSK | QPSK | 8PSK | 16QAM | 64QAM | PAM4 | GFSK | AM-DSB | WBFM | OFDM |
 |---|---|---|---|---|---|---|---|---|---|
-| 0.85 | 0.51 | 0.54 | 0.49 | 0.56 | 0.87 | 0.88 | 0.98 | 0.91 | 0.93 |
+| 0.86 | 0.71 | 0.73 | 0.60 | 0.62 | 0.88 | 0.90 | 0.99 | 0.93 | 0.95 |
 <!-- /f1 -->
 
-The low scores come almost entirely from two pairs that look alike in one short frame: QPSK with 8PSK, and 16QAM with 64QAM.
+The low scores come almost entirely from two pairs that look alike in one short frame: QPSK with 8PSK, and 16QAM with 64QAM. At 10 dB and above only the second pair still matters: about one frame in six is read as the other.
 
-<!-- training -->
-<!-- /training -->
+Two training runs, same code and same test:
+
+| Run | Time in the codespace | 10 dB and above | -10 to 20 dB | Whole captures |
+|---|---|---|---|---|
+| CPU default: 12,000 frames, 15 epochs | 14 minutes | 86.5% | 75.6% | 235 of 240 |
+| **Shipped**: 40,000 frames, 25 epochs | 73 minutes | 95.2% | 82.0% | 235 of 240 |
+
+The CPU default passes the 85% gate inside your 15-minute limit, but only just. A repeat on GitHub Actions scored 85.9% and took about 18 minutes there. The longer run does not improve the whole-capture count, because averaging many frames already hid most of the frame errors. I expect the gain to show on short captures, but did not measure that.
+
+Running `python -m backend.ml.train` with no options replaces the shipped model with the weaker default one.
 
 ## What was checked
 

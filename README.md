@@ -60,12 +60,12 @@ Whole captures of 65,536 samples, 60 at each SNR, with random symbol rate, pulse
 
 Errors are medians. 235 of 240 captures were named correctly, and 120 of 120 at 10 dB and above. The anomaly detectors raised no false alarms on these captures, none of which has a fault.
 
-On single 1,024-sample frames, which also carry random hardware faults, the classifier scores **86.5% at 10 dB SNR and above**, and 75.6% over the full range from -10 to 20 dB.
+On single 1,024-sample frames, which also carry random hardware faults, the classifier scores **95.2% at 10 dB SNR and above**, and 82.0% over the full range from -10 to 20 dB.
 <!-- /results -->
 
 SNR here is signal power over noise power in the whole sampled bandwidth. Most of a capture's bandwidth is usually empty, so the SNR inside the signal's own band is higher.
 
-A single 1,024-sample frame holds only 100 to 300 symbols, which is why QPSK is confused with 8PSK, and 16QAM with 64QAM, even without noise. The application averages up to 256 frames, and that settles most of these cases.
+Most of the remaining errors at 10 dB and above are 16QAM read as 64QAM or the reverse, about one frame in six. The application averages up to 256 frames of a capture, which settles most of these cases.
 
 Both tests use synthetic signals. The full numbers are in [`models/metrics.json`](models/metrics.json) and [`models/benchmark.json`](models/benchmark.json).
 
@@ -92,7 +92,7 @@ There is no sign-in and no rate limit. Run it on a trusted network. Reports are 
 ## Train and test
 
 ```bash
-.venv/bin/python -m backend.ml.train          # 12,000 frames on a CPU, 40,000 on a GPU
+.venv/bin/python -m backend.ml.train --frames 40000 --epochs 25  # the shipped model, 73 minutes on 4 CPU cores
 .venv/bin/python -m backend.data.rf_generator # rewrites demo_captures/
 .venv/bin/python -m pytest                    # every check compares with the value the signal was made with
 .venv/bin/python -m tests.benchmark           # random captures through the whole pipeline
