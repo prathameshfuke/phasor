@@ -1,0 +1,73 @@
+# Sideband
+
+Sideband reads a radio recording and tells you what is in it: the modulation, the symbol rate, the carrier, the bandwidth, the noise, what is wrong with the signal, and for simple digital modulations, the bits.
+
+It takes `.iq` and `.wav` files, runs on a CPU, and serves its web interface and API on one port. Nothing is loaded from the internet at run time.
+
+## Run it
+
+```bash
+bash setup.sh
+.venv/bin/python -m backend.main
+```
+
+Open port 8000. In GitHub Codespaces the port is forwarded for you. Choose a demo capture or drop in a recording.
+
+## What it reads
+
+| File | Read as |
+|---|---|
+| `.iq`, `.bin` | Interleaved I/Q. The sample format is detected, or you choose it |
+| `.cf32`, `.cs16`, `.cu8` | 32-bit float, 16-bit integer, or 8-bit RTL-SDR samples |
+| `.wav`, 2 channels | I on the left, Q on the right |
+| `.wav`, 1 channel | A real passband recording, turned into I/Q with a Hilbert transform |
+
+A raw I/Q file does not carry its sample rate. Enter it, or 1 MHz is assumed and every figure in hertz scales with it. Captures need at least 2,048 samples, and only the first 1,048,576 are analysed.
+
+## How it works
+
+Measurement and recognition are kept apart. Everything with a unit is measured by signal processing. The neural network only names the modulation.
+
+| Stage | Code | Method |
+|---|---|---|
+| Read | [`backend/dsp/loader.py`](backend/dsp/loader.py) | Decodes the file, removes DC, finds the active burst |
+| Measure | [`backend/dsp/parameters.py`](backend/dsp/parameters.py) | Welch spectrum, 99% and -3 dB bandwidth, SNR, carrier from the x² or x⁴ line, symbol rate from the cyclostationary line |
+| Recognise | [`backend/ml/`](backend/ml) | 1D ResNet and bidirectional GRU on overlapping 1,024-sample windows, averaged over the capture |
+| Inspect | [`backend/dsp/anomalies.py`](backend/dsp/anomalies.py) | LO leakage, I/Q imbalance, carrier drift, spurs and jamming, clipping, dropouts and impulses |
+| Demodulate | [`backend/dsp/demodulator.py`](backend/dsp/demodulator.py) | Carrier, timing and phase recovery, constellation, EVM. Bits for BPSK, QPSK and GFSK |
+
+The ten classes are BPSK, QPSK, 8PSK, 16QAM, 64QAM, PAM4, GFSK, AM-DSB, WBFM and OFDM.
+
+## How accurate it is
+
+<!-- results -->
+
+## What it does not do
+
+- **Error correction and interleaving are not analysed.** `BITSTREAM_ANALYZERS` in `demodulator.py` is the place to add them: a list of functions that receive the recovered bits.
+- **Bits keep a phase ambiguity.** Without a known preamble, BPSK bits may be inverted and QPSK symbols may be rotated by a multiple of 90°.
+- **The classifier has only seen synthetic signals.** Expect lower accuracy on real recordings with multipath fading, or with modulations outside the ten classes, which it will still label as one of them.
+- **One signal at a time.** With several emissions in a capture, the strongest is analysed.
+
+## API
+
+| Request | Returns |
+|---|---|
+| `POST /api/analyze` with `file`, optional `sample_rate` and `dtype` | The full analysis as JSON |
+| `GET /api/samples` | The six demo captures |
+| `POST /api/samples/{filename}/analyze` | The analysis of a demo capture |
+| `GET /api/report/{analysis_id}?format=html` | A standalone report, also as `md` or `json` |
+| `GET /api/model` | The classifier's test results |
+
+There is no sign-in and no rate limit. Run it on a trusted network. Reports are kept in memory, the latest 50, until the server restarts.
+
+## Train and test
+
+```bash
+.venv/bin/python -m backend.ml.train          # 12,000 frames on a CPU, 40,000 on a GPU
+.venv/bin/python -m backend.data.rf_generator # rewrites demo_captures/
+.venv/bin/python -m pytest                    # every check compares with the value the signal was made with
+.venv/bin/python -m tests.benchmark           # random captures through the whole pipeline
+```
+
+Training writes `models/amc_best.pt` and `models/metrics.json`, and fails if accuracy at 10 dB SNR and above is under 85%.
