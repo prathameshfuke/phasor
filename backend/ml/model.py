@@ -31,7 +31,8 @@ class ResBlock(nn.Module):
 class AMCNet(nn.Module):
     def __init__(self, classes: int = 10, width: int = 32, hidden: int = 64) -> None:
         super().__init__()
-        self.stem = nn.Sequential(nn.Conv1d(4, width, 9, padding=4, bias=False), nn.BatchNorm1d(width), nn.GELU())
+        # Stride 2 halves the length of every later layer, which halves CPU training time.
+        self.stem = nn.Sequential(nn.Conv1d(4, width, 9, stride=2, padding=4, bias=False), nn.BatchNorm1d(width), nn.GELU())
         self.blocks = nn.Sequential(ResBlock(width, 2 * width), ResBlock(2 * width, 3 * width), ResBlock(3 * width, 4 * width))
         self.gru = nn.GRU(4 * width, hidden, batch_first=True, bidirectional=True)
         self.head = nn.Sequential(nn.Dropout(0.3), nn.Linear(4 * hidden, classes))
