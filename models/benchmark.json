@@ -1,0 +1,72 @@
+{
+ "samples_per_capture": 65536,
+ "table": [
+  {
+   "snr_db": 0,
+   "captures": 60,
+   "modulation_accuracy": 0.9333333333333333,
+   "symbol_rate_found": 0.9761904761904762,
+   "cfo_error_hz_median": 1.9186652189509914,
+   "snr_error_db_median": 0.265973690733626,
+   "captures_with_false_alarm": 0.0,
+   "ber_median": {
+    "BPSK": 0.0,
+    "QPSK": 0.0007297326196167015,
+    "GFSK": 0.014719368865696011
+   }
+  },
+  {
+   "snr_db": 5,
+   "captures": 60,
+   "modulation_accuracy": 0.9833333333333333,
+   "symbol_rate_found": 1.0,
+   "cfo_error_hz_median": 1.5012781611148966,
+   "snr_error_db_median": 0.23560742641437304,
+   "captures_with_false_alarm": 0.0,
+   "ber_median": {
+    "BPSK": 0.0,
+    "QPSK": 0.0,
+    "GFSK": 0.0
+   }
+  },
+  {
+   "snr_db": 10,
+   "captures": 60,
+   "modulation_accuracy": 1.0,
+   "symbol_rate_found": 1.0,
+   "cfo_error_hz_median": 1.6480927401971712,
+   "snr_error_db_median": 0.23595904200220907,
+   "captures_with_false_alarm": 0.0,
+   "ber_median": {
+    "BPSK": 0.0,
+    "QPSK": 0.0,
+    "GFSK": 0.0
+   }
+  },
+  {
+   "snr_db": 20,
+   "captures": 60,
+   "modulation_accuracy": 1.0,
+   "symbol_rate_found": 1.0,
+   "cfo_error_hz_median": 1.7207493302230432,
+   "snr_error_db_median": 0.22979403438707635,
+   "captures_with_false_alarm": 0.0,
+   "ber_median": {
+    "BPSK": 0.0,
+    "QPSK": 0.0,
+    "GFSK": 0.0
+   }
+  }
+ ],
+ "misclassified": [
+  "QPSK at 0 dB read as 8PSK (0.51)",
+  "QPSK at 0 dB read as 8PSK (0.49)",
+  "16QAM at 0 dB read as 64QAM (0.49)",
+  "64QAM at 5 dB read as 16QAM (0.45)",
+  "WBFM at 0 dB read as GFSK (0.63)"
+ ],
+ "false_alarms": [],
+ "symbol_rate_missed": [
+  "GFSK at 0 dB"
+ ]
+}
