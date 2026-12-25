@@ -9,12 +9,12 @@ Start it with `bash setup.sh`, then `.venv/bin/python -m backend.main`, and open
 <!-- results -->
 Whole captures of 65,536 samples, 60 at each SNR, with random symbol rate, pulse shape, carrier offset and phase noise:
 
-| SNR | Modulation correct | Symbol rate within 0.2% | Carrier error | SNR error | BPSK bit errors | QPSK bit errors | GFSK bit errors |
-|---|---|---|---|---|---|---|---|
-| 0 dB | 93% | 98% | 1.9 Hz | 0.27 dB | 0 | 7.3e-04 | 1.5e-02 |
-| 5 dB | 98% | 100% | 1.5 Hz | 0.24 dB | 0 | 0 | 0 |
-| 10 dB | 100% | 100% | 1.6 Hz | 0.24 dB | 0 | 0 | 0 |
-| 20 dB | 100% | 100% | 1.7 Hz | 0.23 dB | 0 | 0 | 0 |
+| SNR, dB | Modulation correct | Symbol rate within 0.2% | Carrier error, Hz | SNR error, dB | Bit errors, BPSK / QPSK / GFSK |
+|---|---|---|---|---|---|
+| 0 | 93% | 98% | 1.9 | 0.27 | 0 / 0.073% / 1.5% |
+| 5 | 98% | 100% | 1.5 | 0.24 | 0 / 0 / 0 |
+| 10 | 100% | 100% | 1.6 | 0.24 | 0 / 0 / 0 |
+| 20 | 100% | 100% | 1.7 | 0.23 | 0 / 0 / 0 |
 
 Errors are medians. 235 of 240 captures were named correctly, and 120 of 120 at 10 dB and above. The anomaly detectors raised no false alarms on these captures, none of which has a fault.
 
