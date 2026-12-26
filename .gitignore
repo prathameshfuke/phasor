@@ -13,3 +13,5 @@ film/ui.png
 film/music.wav
 film/contact.jpg
 .vercel/
+.vercel
+.env*

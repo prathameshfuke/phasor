@@ -10,6 +10,8 @@ https://github.com/user-attachments/assets/a015f64d-3455-4f9e-89d3-a09d38c57542
 
 The full-quality film is [`film/phasor.mp4`](film/phasor.mp4).
 
+**[Try it in your browser](https://phasor-lilac.vercel.app).** The hosted copy takes WAV files up to 4.2 MB, and reads the first 4.2 MB of other recordings. The first analysis after a quiet spell takes longer while the server starts.
+
 ## See it
 
 **A clean QPSK signal.** The spectrum and waterfall, the measured figures, the constellation, and what the classifier thinks.
@@ -32,6 +34,8 @@ bash setup.sh
 ```
 
 Open port 8000. In GitHub Codespaces the port is forwarded for you. Choose a demo capture or drop in a recording.
+
+To host your own copy on Vercel, run `vercel deploy --prod`. It builds [`Dockerfile.vercel`](Dockerfile.vercel).
 
 ## What it reads
 
