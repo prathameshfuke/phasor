@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Phasor, give it a radio recording</title>
+<meta name="description" content="Phasor reads a radio recording and tells you what is in it: the modulation, the symbol rate, the carrier, the noise and what is wrong with the signal. Free and open source.">
+<meta name="theme-color" content="#0b0f13">
+<meta property="og:title" content="Phasor">
+<meta property="og:description" content="Give it a radio recording. It tells you what is in it.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://phasor-rf.vercel.app">
+<meta property="og:image" content="https://phasor-rf.vercel.app/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="icon.svg">
+<link rel="preload" href="fonts/host-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="data/captures.json" as="fetch" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header>
+  <a class="brand" href="#main"><img src="icon.svg" width="34" height="34" alt="">Phasor</a>
+  <nav><a href="https://github.com/prathameshfuke/phasor">GitHub</a></nav>
+</header>
+
+<main id="main">
+  <section class="hero">
+    <canvas id="live" role="img" aria-label="A demo recording playing back: its spectrum above a waterfall. A bright line marks a jammer at +260 kHz, and the signal drops out for 2.9 milliseconds."></canvas>
+    <div class="say">
+      <h1>Give it a radio recording.</h1>
+      <p class="lead">Phasor names the modulation, measures the signal and finds what’s wrong with it.</p>
+      <p class="actions"><a class="button" data-app href="https://phasor-lilac.vercel.app/?demo=ofdm_jammed_burst.iq">Open Phasor</a><a class="button quiet" href="#run">Run it yourself</a></p>
+    </div>
+    <button class="hold" type="button" id="hold">Pause</button>
+  </section>
+
+  <section class="wrap" id="captures">
+    <h2>Six recordings, six answers.</h2>
+    <p class="lead">Pick one. The signals are made for testing, and the results are Phasor’s own, unedited.</p>
+    <div class="bench">
+      <div class="list" role="tablist" aria-label="Recordings"></div>
+      <div class="panel" role="tabpanel" id="panel" aria-live="polite">
+        <dl class="read">
+          <div><dt>Modulation</dt><dd id="r-label">QPSK</dd></div>
+          <div><dt id="r-rate-k">Symbol rate</dt><dd id="r-rate">100 kBd</dd></div>
+          <div><dt id="r-carrier-k">Carrier offset</dt><dd id="r-carrier">1.5 kHz</dd></div>
+          <div><dt>Bandwidth</dt><dd id="r-obw">118 kHz</dd></div>
+          <div><dt>SNR</dt><dd id="r-snr">25.2 dB</dd></div>
+        </dl>
+        <div class="plots"><canvas id="plot" role="img"></canvas><canvas id="dots" role="img" aria-label="Constellation"></canvas></div>
+        <div class="found"><ul id="faults"></ul><a data-app id="live-link" href="https://phasor-lilac.vercel.app/">Analyse this one live</a></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="wrap bits">
+    <canvas id="qpsk" role="img" aria-label="QPSK constellation: four tight clusters of recovered symbols"></canvas>
+    <div>
+      <h2>Down to the bits.</h2>
+      <p class="lead">26,204 bits, recovered from 131 milliseconds of QPSK. It does the same for BPSK and GFSK.</p>
+      <p class="hex num" id="hex" aria-label="The first recovered bytes in hexadecimal"></p>
+      <p class="note">Without a known preamble the bits may be rotated by a multiple of 90°. Phasor says so when it applies.</p>
+    </div>
+  </section>
+
+  <section class="wrap wrong">
+    <h2>It finds what’s wrong.</h2>
+    <p class="lead">One recording of a simulated faulty transmitter. Three problems, all found.</p>
+    <canvas id="bpsk" role="img" aria-label="Spectrum of the faulty BPSK transmitter with a spur at +210 kHz and leakage at 0 Hz marked"></canvas>
+    <ul class="three">
+      <li><b class="num">+210 kHz</b><span>A spur, 39.7 dB above the noise around it</span></li>
+      <li><b class="num">0 Hz</b><span>Leakage from the local oscillator</span></li>
+      <li><b class="num">+9.93 kHz/s</b><span>A carrier that drifts while it transmits</span></li>
+    </ul>
+    <p class="note">It also checks for I/Q imbalance, clipping, dropouts, impulses and jamming.</p>
+  </section>
+
+  <section class="wrap trust">
+    <h2>Trust the modulation more than the symbol rate.</h2>
+    <p class="lead">Ten off-air recordings were set aside before tuning and scored once. This is how it did.</p>
+    <table>
+      <caption class="sr">Accuracy of Phasor</caption>
+      <thead class="sr"><tr><th>Score</th><th>What was measured</th></tr></thead>
+      <tbody>
+        <tr><td class="num">9 of 10</td><th scope="row">Real recordings with the modulation named correctly</th></tr>
+        <tr class="poor"><td class="num">0 of 6</td><th scope="row">Real recordings with the symbol rate right to within 0.5%</th></tr>
+        <tr><td class="num">240 of 240</td><th scope="row">Synthetic recordings with the modulation named correctly, at 0 to 20&nbsp;dB SNR</th></tr>
+      </tbody>
+    </table>
+    <p class="note">It knows ten modulations, and gives anything else one of those ten names. <a href="https://github.com/prathameshfuke/phasor#how-accurate-it-is">Read every result</a></p>
+  </section>
+
+  <section class="wrap film">
+    <h2>See it in 40 seconds.</h2>
+    <video controls playsinline preload="none" poster="poster.jpg" width="1280" height="720" aria-label="Phasor film, 40 seconds"><source src="film.mp4" type="video/mp4"></video>
+  </section>
+
+  <section class="wrap run" id="run">
+    <div>
+      <h2>Run it yourself. Nothing leaves your machine.</h2>
+      <p class="lead">Phasor needs no graphics card, and loads nothing from the internet while it runs.</p>
+      <p class="actions"><a class="button" href="https://github.com/prathameshfuke/phasor">Get the code</a></p>
+      <p class="note">The hosted copy is for trying it out. Recordings you drop there are sent to its server, analysed and not kept.</p>
+    </div>
+    <div class="term">
+      <pre id="cmd" tabindex="0"><code>git clone https://github.com/prathameshfuke/phasor
+cd phasor
+bash setup.sh
+.venv/bin/python -m backend.main</code></pre>
+      <p>Then open port 8000. <button type="button" id="copy">Copy</button></p>
+    </div>
+    <dl class="files">
+      <div><dt class="num">.iq .bin</dt><dd>Interleaved I/Q. The sample format is detected.</dd></div>
+      <div><dt class="num">.cf32 .cs16 .cu8</dt><dd>Float, 16-bit, or 8-bit samples from an <span class="keep">RTL-SDR</span>.</dd></div>
+      <div><dt class="num">.wav</dt><dd>Two channels as I and Q, or one as a real signal.</dd></div>
+    </dl>
+  </section>
+</main>
+
+<footer>
+  <a class="brand" href="#main"><img src="icon.svg" width="34" height="34" alt="">Phasor</a>
+  <p><a data-app href="https://phasor-lilac.vercel.app/">Open the app</a><a href="https://github.com/prathameshfuke/phasor">Source code</a><a href="https://github.com/prathameshfuke/phasor#api">API</a></p>
+</footer>
+</body>
+</html>

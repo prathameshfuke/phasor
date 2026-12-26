@@ -36,7 +36,10 @@ export interface Analysis {
 }
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+  // A host that is starting a new server can lose a request, so never wait for ever.
+  const res = await fetch(url, { ...init, signal: AbortSignal.timeout(90_000) }).catch((e: Error) => {
+    throw new Error(e.name === "TimeoutError" ? "The server did not answer within 90 seconds. Try again." : "The server could not be reached. Check your connection and try again.");
+  });
   if (res.ok) return res.json();
   const body = await res.json().catch(() => null);
   const detail = body?.detail;

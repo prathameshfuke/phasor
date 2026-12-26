@@ -10,7 +10,7 @@ https://github.com/user-attachments/assets/a015f64d-3455-4f9e-89d3-a09d38c57542
 
 The full-quality film is [`film/phasor.mp4`](film/phasor.mp4).
 
-**[Try it in your browser](https://phasor-lilac.vercel.app).** The hosted copy takes WAV files up to 4.2 MB, and reads the first 4.2 MB of other recordings. The first analysis after a quiet spell takes longer while the server starts.
+**[Visit the website](https://phasor-rf.vercel.app)** or **[try it in your browser](https://phasor-lilac.vercel.app).** The hosted copy takes WAV files up to 4.2 MB, and reads the first 4.2 MB of other recordings. The first analysis after a quiet spell takes longer while the server starts.
 
 ## See it
 
