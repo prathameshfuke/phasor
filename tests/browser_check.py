@@ -1,11 +1,12 @@
 """Drive the running app in Chromium and save screenshots:  python tests/browser_check.py [out_dir]"""
 import json
+import os
 import sys
 from pathlib import Path
 
 from playwright.sync_api import expect, sync_playwright
 
-URL = "http://127.0.0.1:8000"
+URL = os.getenv("PHASOR_URL", "http://127.0.0.1:8000")
 ROOT = Path(__file__).resolve().parents[1]
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "screens")
 OUT.mkdir(exist_ok=True)
@@ -42,8 +43,9 @@ with sync_playwright() as p:
         if named != d["truth"]["modulation"]:
             problems.append(f"{d['filename']}: named {named}, truth {d['truth']['modulation']}")
         page.screenshot(path=OUT / f"{Path(d['filename']).stem}.png", full_page=True)
-        report = page.get_by_role("link", name="JSON").get_attribute("href")
-        (OUT / f"{Path(d['filename']).stem}.json").write_bytes(page.request.get(URL + report).body())
+        with page.expect_download() as got:
+            page.get_by_role("link", name="JSON").click()
+        got.value.save_as(OUT / f"{Path(d['filename']).stem}.json")
 
     with page.expect_download() as got:
         page.get_by_role("link", name="Export report").click()

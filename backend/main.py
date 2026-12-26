@@ -3,46 +3,39 @@ from __future__ import annotations
 
 import json
 import os
-import re
-from collections import OrderedDict
 from pathlib import Path
-from threading import Lock
-from typing import Annotated, Literal
+from typing import Annotated
 
 import uvicorn
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.gzip import GZipMiddleware
-from fastapi.responses import Response
 from fastapi.staticfiles import StaticFiles
 
 from backend.dsp.loader import CaptureError
 from backend.ml.inference import MODEL_PATH
 from backend.pipeline import analyze
-from backend.reports.exporter import to_html, to_json, to_markdown
+from backend.reports.exporter import to_html, to_markdown
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMOS = ROOT / "demo_captures"
 MAX_UPLOAD = 256 * 1024 * 1024
-KEEP = 50  # ponytail: reports live in memory and the oldest go first; use a database if they must survive a restart
 
 app = FastAPI(title="RF signal analysis workbench")
 app.add_middleware(GZipMiddleware, minimum_size=2048)
-_results: OrderedDict[str, dict] = OrderedDict()
-_lock = Lock()
 
 
-def _run(data: bytes, filename: str, sample_rate: float | None, dtype: str | None) -> dict:
+def _run(data: bytes, filename: str, sample_rate: float | None, dtype: str | None, file_bytes: int = 0) -> dict:
     if not MODEL_PATH.exists():
         raise HTTPException(503, "No trained model. Run: python -m backend.ml.train")
     try:
         result = analyze(data, filename, sample_rate, dtype)
     except CaptureError as e:
         raise HTTPException(422, str(e)) from e
-    with _lock:
-        _results[result["analysis_id"]] = result
-        while len(_results) > KEEP:
-            _results.popitem(last=False)
-    return result
+    if file_bytes > len(data) and not result["metadata"]["truncated"]:
+        result["metadata"]["warnings"].append(
+            f"Only the first {len(data) / 1e6:.1f} MB of this {file_bytes / 1e6:.1f} MB recording was sent and analysed")
+    # The reports travel with the result, so the server keeps nothing and any copy of it can answer.
+    return result | {"reports": {"html": to_html(result), "md": to_markdown(result)}}
 
 
 def _demos() -> list[dict]:
@@ -53,11 +46,13 @@ def _demos() -> list[dict]:
 # Plain `def`: FastAPI runs these in a worker thread, so the heavy maths does not block other requests.
 @app.post("/api/analyze")
 def analyze_upload(file: Annotated[UploadFile, File()], sample_rate: Annotated[float | None, Form()] = None,
-                   dtype: Annotated[str | None, Form()] = None) -> dict:
+                   dtype: Annotated[str | None, Form()] = None,
+                   file_bytes: Annotated[int, Form()] = 0) -> dict:
+    """`file_bytes` is the full size of a recording whose beginning alone was sent."""
     data = file.file.read(MAX_UPLOAD + 1)
     if len(data) > MAX_UPLOAD:
         raise HTTPException(413, f"File is larger than {MAX_UPLOAD >> 20} MB")
-    return _run(data, Path(file.filename or "capture").name, sample_rate, dtype or None)
+    return _run(data, Path(file.filename or "capture").name, sample_rate, dtype or None, file_bytes)
 
 
 @app.get("/api/samples")
@@ -71,19 +66,6 @@ def analyze_sample(filename: str) -> dict:
     if demo is None:
         raise HTTPException(404, "No such demo capture")
     return _run((DEMOS / filename).read_bytes(), filename, demo["sample_rate_hz"], None)
-
-
-@app.get("/api/report/{analysis_id}")
-def report(analysis_id: str, format: Literal["html", "md", "json"] = "html") -> Response:
-    with _lock:
-        result = _results.get(analysis_id)
-    if result is None:
-        raise HTTPException(404, "Report not found. Reports are kept until the server restarts; analyse the capture again")
-    render, media = {"html": (to_html, "text/html"), "md": (to_markdown, "text/markdown"),
-                     "json": (to_json, "application/json")}[format]
-    stem = re.sub(r"[^A-Za-z0-9._-]", "_", Path(result["filename"]).stem)[:80] or "capture"
-    return Response(render(result), media_type=f"{media}; charset=utf-8",
-                    headers={"Content-Disposition": f'attachment; filename="{stem}_report.{format}"'})
 
 
 @app.get("/api/model")

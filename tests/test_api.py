@@ -65,20 +65,26 @@ def test_demo_bits(results, name):
     assert min(np.sum(g != sent[k:k + 400]) for g in turns for k in range(200)) == 0
 
 
-@pytest.mark.parametrize("fmt,start", [("html", "<!doctype html>"), ("md", "# Signal analysis"), ("json", "{")])
+@pytest.mark.parametrize("fmt,start", [("html", "<!doctype html>"), ("md", "# Signal analysis")])
 def test_reports(results, fmt, start):
     for name, r in results.items():
-        res = client.get(f"/api/report/{r['analysis_id']}", params={"format": fmt})
-        assert res.status_code == 200 and res.text.startswith(start)
-        assert "attachment" in res.headers["content-disposition"] and name in res.text
+        assert r["reports"][fmt].startswith(start) and name in r["reports"][fmt]
+        assert len(json.dumps(r)) < 4_000_000  # Vercel refuses responses over 4.5 MB
 
 
 def test_upload_and_hostile_filename():
     data = (DEMOS / "clean_qpsk_100ksps.iq").read_bytes()
     r = client.post("/api/analyze", files={"file": ("<img src=x onerror=1>.iq", data)}, data={"sample_rate": "1e6", "dtype": "cf32"})
     assert r.status_code == 200 and r.json()["modulation"]["label"] == "QPSK"
-    html = client.get(f"/api/report/{r.json()['analysis_id']}").text
-    assert "<img" not in html
+    assert "<img" not in r.json()["reports"]["html"]
+
+
+def test_result_says_when_only_the_beginning_was_sent():
+    data = (DEMOS / "clean_qpsk_100ksps.iq").read_bytes()
+    for size, said in ((len(data), False), (9_000_000, True)):
+        r = client.post("/api/analyze", files={"file": ("a.iq", data)}, data={"dtype": "cf32", "file_bytes": size}).json()
+        assert any("of this 9.0 MB recording" in w for w in r["metadata"]["warnings"]) == said
+        assert ("of this 9.0 MB recording" in r["reports"]["html"]) == said
 
 
 @pytest.mark.parametrize("name,data,form", [
@@ -89,7 +95,6 @@ def test_bad_uploads_are_422(name, data, form):
 
 
 def test_unknown_ids_and_paths_outside_the_demo_folder():
-    assert client.get("/api/report/nope").status_code == 404
     assert client.post("/api/samples/nope.iq/analyze").status_code == 404
     assert client.post("/api/samples/index.json/analyze").status_code == 404
     assert client.post("/api/samples/..%2Fmain.py/analyze").status_code in (404, 405)  # never reaches the handler

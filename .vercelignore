@@ -1,0 +1,12 @@
+.git
+.vercel
+.venv
+node_modules
+frontend/dist
+film
+docs
+tests
+screens
+real_recordings
+models/candidate
+__pycache__

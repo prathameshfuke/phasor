@@ -112,13 +112,12 @@ The first row is the fair test. The code and the model were tuned on the second 
 
 | Request | Returns |
 |---|---|
-| `POST /api/analyze` with `file`, optional `sample_rate` and `dtype` | The full analysis as JSON |
+| `POST /api/analyze` with `file`, optional `sample_rate` and `dtype` | The full analysis as JSON, with standalone reports in `reports.html` and `reports.md` |
 | `GET /api/samples` | The six demo captures |
 | `POST /api/samples/{filename}/analyze` | The analysis of a demo capture |
-| `GET /api/report/{analysis_id}?format=html` | A standalone report, also as `md` or `json` |
 | `GET /api/model` | The classifier's test results |
 
-There is no sign-in and no rate limit. Run it on a trusted network. Reports are kept in memory, the latest 50, until the server restarts.
+There is no sign-in and no rate limit. Run it on a trusted network. The server keeps no recordings or results.
 
 ## Train and test
 

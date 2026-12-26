@@ -32,6 +32,7 @@ export interface Analysis {
   constellation: { points: [number, number][]; ideal: [number, number][] };
   psd: { freq_hz: number[]; power_dbfs: number[] };
   spectrogram: { db: number[][]; freq_hz: [number, number]; duration_s: number };
+  reports: { html: string; md: string };
 }
 
 async function call<T>(url: string, init?: RequestInit): Promise<T> {
@@ -47,15 +48,27 @@ export const listSamples = () => call<Sample[]>("/api/samples");
 export const analyzeSample = (name: string) =>
   call<Analysis>(`/api/samples/${encodeURIComponent(name)}/analyze`, { method: "POST" });
 
-export function analyzeFile(file: File, sampleRate: string, dtype: string) {
+/** Set where the host caps request bodies, as Vercel does. Must be a multiple of 8 so no sample is split. */
+const UPLOAD_LIMIT = Number(import.meta.env.VITE_UPLOAD_LIMIT) || Infinity;
+
+export async function analyzeFile(file: File, sampleRate: string, dtype: string) {
   const form = new FormData();
-  form.append("file", file);
+  if (file.size > UPLOAD_LIMIT) {
+    const mb = (UPLOAD_LIMIT / 1e6).toFixed(1);
+    if (/\.wav$/i.test(file.name)) throw new Error(`This site takes WAV files up to ${mb} MB. Shorten the recording, or run Phasor on your own computer.`);
+    form.append("file", file.slice(0, UPLOAD_LIMIT), file.name);
+    form.append("file_bytes", String(file.size));
+  } else form.append("file", file);
   if (sampleRate) form.append("sample_rate", sampleRate);
   if (dtype) form.append("dtype", dtype);
   return call<Analysis>("/api/analyze", { method: "POST", body: form });
 }
 
-export const reportUrl = (id: string, format: "html" | "md" | "json") => `/api/report/${id}?format=${format}`;
+export function reportFile({ reports, ...result }: Analysis, format: "html" | "md" | "json") {
+  const type = { html: "text/html", md: "text/markdown", json: "application/json" }[format];
+  const text = format === "json" ? JSON.stringify(result, null, 1) : reports[format];
+  return { href: URL.createObjectURL(new Blob([text], { type })), download: `${result.filename.replace(/\.[^.]*$/, "")}_report.${format}` };
+}
 
 /** 125000 -> "125.0 k" with a unit; keeps four significant digits. */
 export function si(v: number, unit: string): string {

@@ -1,6 +1,6 @@
 import { StrictMode, useEffect, useRef, useState, type DragEvent, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { analyzeFile, analyzeSample, listSamples, reportUrl, si, type Analysis, type Sample, type Severity } from "./api";
+import { analyzeFile, analyzeSample, listSamples, reportFile, si, type Analysis, type Sample, type Severity } from "./api";
 import { Constellation, Spectrum } from "./charts";
 import "./index.css";
 
@@ -129,6 +129,12 @@ function Uploader({ busy, onFile }: { busy: boolean; onFile: (f: File, rate: str
 
 function Results({ a }: { a: Analysis }) {
   const p = a.parameters, m = a.modulation, worst = a.anomalies[0]?.severity;
+  const [files, setFiles] = useState<Record<"html" | "md" | "json", { href: string; download: string }>>();
+  useEffect(() => {
+    const made = { html: reportFile(a, "html"), md: reportFile(a, "md"), json: reportFile(a, "json") };
+    setFiles(made);
+    return () => Object.values(made).forEach((f) => URL.revokeObjectURL(f.href));
+  }, [a]);
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-line px-4 py-3">
@@ -137,9 +143,9 @@ function Results({ a }: { a: Analysis }) {
           <p className="text-[13px] text-dim">{a.metadata.format}, {si(a.metadata.sample_rate_hz, "S/s")}, {(a.metadata.duration_s * 1e3).toFixed(1)} ms</p>
         </div>
         <div className="flex items-center gap-1">
-          <a href={reportUrl(a.analysis_id, "html")} download className="inline-flex h-9 items-center rounded-md bg-person px-3.5 font-medium text-person-ink no-underline hover:bg-person/85">Export report</a>
-          <a href={reportUrl(a.analysis_id, "md")} download className="inline-flex h-9 items-center rounded-md px-2.5 text-soft underline decoration-edge hover:text-person">Markdown</a>
-          <a href={reportUrl(a.analysis_id, "json")} download className="inline-flex h-9 items-center rounded-md px-2.5 text-soft underline decoration-edge hover:text-person">JSON</a>
+          <a {...files?.html} className="inline-flex h-9 items-center rounded-md bg-person px-3.5 font-medium text-person-ink no-underline hover:bg-person/85">Export report</a>
+          <a {...files?.md} className="inline-flex h-9 items-center rounded-md px-2.5 text-soft underline decoration-edge hover:text-person">Markdown</a>
+          <a {...files?.json} className="inline-flex h-9 items-center rounded-md px-2.5 text-soft underline decoration-edge hover:text-person">JSON</a>
         </div>
       </div>
 

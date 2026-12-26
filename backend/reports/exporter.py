@@ -1,7 +1,6 @@
-"""Standalone HTML, Markdown and JSON reports."""
+"""Standalone HTML and Markdown reports."""
 from __future__ import annotations
 
-import json
 from html import escape
 
 
@@ -41,10 +40,6 @@ def _rows(r: dict) -> list[tuple[str, str]]:
         ("Format", meta["format"]), ("Sample rate", _hz(meta["sample_rate_hz"], "S/s")),
         ("Duration", f"{1e3 * meta['duration_s']:,.2f} ms ({meta['samples']:,} complex samples)"),
         ("Level", f"{meta['level_dbfs']:.1f} dBFS")]
-
-
-def to_json(r: dict) -> str:
-    return json.dumps(r, indent=1)
 
 
 def to_markdown(r: dict) -> str:
