@@ -1,11 +1,13 @@
-"""Whole-pipeline accuracy on random captures the tests do not use:  python -m tests.benchmark
+"""Whole-pipeline accuracy on random captures the tests do not use:  python -m tests.benchmark [samples]
 
-Every capture has random symbol rate, pulse shape, carrier offset and phase noise. Writes models/benchmark.json.
+Every capture has random symbol rate, pulse shape, carrier offset and phase noise. Writes models/benchmark.json,
+unless a capture length is given.
 """
 from __future__ import annotations
 
 import json
 import os
+import sys
 from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
@@ -23,12 +25,12 @@ FS, N, SEEDS, SNRS = 1e6, 1 << 16, 6, (0, 5, 10, 20)
 TURNS = {"BPSK": lambda b: (b, 1 - b), "QPSK": qpsk_rotations, "GFSK": lambda b: (b,)}
 
 
-def run(job: tuple[str, int, int]) -> dict:
+def run(job: tuple[str, int, int, int]) -> dict:
     torch.set_num_threads(1)
-    kind, snr, seed = job
+    kind, snr, seed, n = job
     rng = np.random.default_rng([99, CLASSES.index(kind), snr, seed])
     sps, cfo = rng.uniform(3.5, 16), rng.uniform(-0.1, 0.1)
-    c = modulate(kind, N, rng, sps=sps)
+    c = modulate(kind, n, rng, sps=sps)
     x = impair(c.x, rng, snr_db=snr, cfo=cfo, phase_noise=rng.uniform(0, 0.003))
     cap = load_capture((0.4 * x / np.abs(x).max()).astype(np.complex64).tobytes(), "x.cf32", FS)
     par = extract(cap)
@@ -45,7 +47,8 @@ def run(job: tuple[str, int, int]) -> dict:
 
 
 def main() -> None:
-    jobs = [(k, s, i) for k in CLASSES for s in SNRS for i in range(SEEDS)]
+    n = int(sys.argv[1]) if len(sys.argv) > 1 else N
+    jobs = [(k, s, i, n) for k in CLASSES for s in SNRS for i in range(SEEDS)]
     with ProcessPoolExecutor(os.cpu_count()) as pool:
         rows = list(pool.map(run, jobs))
     table = []
@@ -62,8 +65,9 @@ def main() -> None:
     wrong = [f"{q['kind']} at {q['snr']} dB read as {q['predicted']} ({q['confidence']:.2f})" for q in rows if q["predicted"] != q["kind"]]
     alarms = [f"{q['kind']} at {q['snr']} dB: {', '.join(q['false_alarms'])}" for q in rows if q["false_alarms"]]
     no_rate = [f"{q['kind']} at {q['snr']} dB" for q in rows if q.get("rate_ok") is False]
-    result = {"samples_per_capture": N, "table": table, "misclassified": wrong, "false_alarms": alarms, "symbol_rate_missed": no_rate}
-    (MODEL_PATH.parent / "benchmark.json").write_text(json.dumps(result, indent=1))
+    result = {"samples_per_capture": n, "table": table, "misclassified": wrong, "false_alarms": alarms, "symbol_rate_missed": no_rate}
+    if n == N:
+        (MODEL_PATH.parent / "benchmark.json").write_text(json.dumps(result, indent=1))
     print(json.dumps(result, indent=1))
 
 

@@ -1,6 +1,6 @@
 <!doctype html>
 <meta charset="utf-8">
-<title>Sideband film</title>
+<title>Phasor film</title>
 <style>
   @font-face { font-family: Host; src: url(fonts/host-500.woff2); font-weight: 500; }
   @font-face { font-family: Mono; src: url(fonts/mono-400.woff2); }
@@ -192,7 +192,7 @@ const SCENES = [
     }
     c.fillStyle = AMBER; c.beginPath(); c.roundRect(29.5, 32 - 26 * grow, 5, 52 * grow, 2.5); c.fill(); c.restore();
     const e = out((t - 1) / 0.6);
-    text("Sideband", CX, 760 + (1 - e) * 50, 170, { align: "center", alpha: (t - 1) / 0.25 });
+    text("Phasor", CX, 760 + (1 - e) * 50, 170, { align: "center", alpha: (t - 1) / 0.25 });
     text("Hear what the signal is saying.", CX, 850 + (1 - out((t - 1.4) / 0.6)) * 30, 46, { align: "center", color: DIM, alpha: (t - 1.4) / 0.3, track: -0.015 });
   }],
 ];

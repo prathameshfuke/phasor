@@ -38,7 +38,7 @@ function App() {
   return (
     <div className="min-h-screen lg:grid lg:grid-cols-[272px_minmax(0,1fr)]">
       <aside className="border-line bg-panel p-4 max-lg:border-b lg:sticky lg:top-0 lg:h-screen lg:overflow-y-auto lg:border-r">
-        <h1 className="flex items-center gap-2.5 text-lg font-medium"><Mark /> Sideband</h1>
+        <h1 className="flex items-center gap-2.5 text-lg font-medium"><Mark /> Phasor</h1>
         <p className="mt-1 text-dim">RF signal workbench</p>
         <Uploader busy={!!busy} onFile={runFile} />
         <h2 className="mt-7 mb-2 font-medium">Demo captures</h2>

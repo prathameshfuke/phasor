@@ -2,7 +2,7 @@
 
     uv run --with playwright --with pillow --with numpy film/render.py
 
-Reads the analyses and screenshot written by tests/browser_check.py (screens/), writes film/sideband.mp4 and docs/*.webp.
+Reads the analyses and screenshot written by tests/browser_check.py (screens/), writes film/phasor.mp4 and docs/*.webp.
 """
 import functools
 import http.server
@@ -104,7 +104,7 @@ def main() -> None:
         subprocess.run([sys.executable, HERE / "music.py", HERE / "music.wav"], check=True)
         with ProcessPoolExecutor(WORKERS) as pool:
             assert sum(pool.map(draw, [folder] * WORKERS, [frames[k::WORKERS] for k in range(WORKERS)])) == len(frames)
-        out = HERE / "sideband.mp4"
+        out = HERE / "phasor.mp4"
         run("-framerate", FPS, "-i", f"{folder}/%04d.jpg", "-i", HERE / "music.wav", "-c:v", "libx264", "-preset", "medium", "-crf", 18,
             "-pix_fmt", "yuv420p", "-af", "loudnorm=I=-14:TP=-1.5:LRA=9,aresample=48000", "-c:a", "aac", "-b:a", "256k", "-t", seconds, "-movflags", "+faststart", out)
         # GitHub does not play repository videos inside a README, so a silent moving preview links to the film.

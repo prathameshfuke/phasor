@@ -1,12 +1,12 @@
-![Sideband. Give it a radio recording. It tells you what is in it.](docs/cover.webp)
+![Phasor. Give it a radio recording. It tells you what is in it.](docs/cover.webp)
 
-# Sideband
+# Phasor
 
-Sideband reads a radio recording and tells you what is in it: the modulation, the symbol rate, the carrier, the bandwidth, the noise, what is wrong with the signal, and for simple digital modulations, the bits.
+Phasor reads a radio recording and tells you what is in it: the modulation, the symbol rate, the carrier, the bandwidth, the noise, what is wrong with the signal, and for simple digital modulations, the bits.
 
 It takes `.iq` and `.wav` files, runs on a CPU, and serves its web interface and API on one port. Nothing is loaded from the internet at run time.
 
-[![Sideband in 36 seconds. Click for the film with sound.](docs/film.webp)](film/sideband.mp4)
+[![Phasor in 36 seconds. Click for the film with sound.](docs/film.webp)](film/phasor.mp4)
 
 ## Run it
 
