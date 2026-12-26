@@ -6,7 +6,7 @@ Phasor reads a radio recording and tells you what is in it: the modulation, the 
 
 It takes `.iq` and `.wav` files, runs on a CPU, and serves its web interface and API on one port. Nothing is loaded from the internet at run time.
 
-https://github.com/user-attachments/assets/b699efba-93eb-4d0d-9c97-7a51fcd90257
+https://github.com/user-attachments/assets/17360426-cda3-4cb1-a8a0-af207e57fcf6
 
 The full-quality film is [`film/phasor.mp4`](film/phasor.mp4).
 

@@ -6,7 +6,7 @@ from pathlib import Path
 
 import numpy as np
 
-RATE, SECONDS, BEAT = 48_000, 36, 0.5
+RATE, SECONDS, BEAT = 48_000, 40, 0.5
 N = RATE * SECONDS
 mix, wet = np.zeros((N, 2)), np.zeros((N, 2))
 rng = np.random.default_rng(7)
@@ -124,12 +124,18 @@ for i, note in enumerate((65, 70, 74, 77, 74, 70, 65, 67, 72, 76, 79, 76, 72, 67
     add(pluck(note), 29.5 + i * 0.25, 0.1, 0.5 * (-1) ** i, 0.6)
 for beat in range(7):
     add(kick(), 29.5 + beat * BEAT, 0.36, send=0.03)
-# 33-36 one carrier, and then its two sidebands
+# 33-37 the four parts of the stack, one a beat, then a breath
+for i, (note, root) in enumerate(((62, 38), (65, 38), (69, 41), (74, 43))):
+    at = 33.1 + i * BEAT
+    add(kick(), at, 0.42, send=0.03), add(tick(60), at, 0.12, 0.3 * (-1) ** i), add(pluck(note), at, 0.17, 0.4 * (-1) ** i, 0.6)
+    add(bass(root, 0.4), at, 0.22, send=0.05)
+add(pad((43, 55, 59, 62), 2.3, 0.1, 0.8), 34.6, 0.26, send=0.5), add(riser(1.2), 35.75, 0.12)
+# 37-40 one carrier, and then its two sidebands
 t = ts(3)
 env = np.minimum(1, t / 0.01) * np.exp(-t * 0.9) * np.minimum(1, (3 - t) / 0.9)
 depth = np.clip((t - 0.5) / 0.3, 0, 1)
-add(env * np.sin(2 * np.pi * 293.66 * t) * (1 + depth * np.cos(2 * np.pi * 146.83 * t)), 33, 0.24, send=0.6)
-add(boom(), 33.1, 0.6), add(pad((38, 50, 57, 62, 66), 2.9, 0.1, 1.2), 33.5, 0.3, send=0.6), add(pluck(86, 3), 34, 0.1, send=0.9)
+add(env * np.sin(2 * np.pi * 293.66 * t) * (1 + depth * np.cos(2 * np.pi * 146.83 * t)), 37, 0.24, send=0.6)
+add(boom(), 37.05, 0.6), add(pad((38, 50, 57, 62, 66), 2.5, 0.1, 1.2), 37.5, 0.3, send=0.6), add(pluck(86, 3), 38, 0.1, send=0.9)
 
 # A dark room: convolution with decaying noise, rolled off above 2.5 kHz so the ticks do not hiss.
 room = rng.normal(size=(int(1.8 * RATE), 2)) * np.exp(-ts(1.8) * 3.6)[:, None]

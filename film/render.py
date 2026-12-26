@@ -23,7 +23,7 @@ from playwright.sync_api import sync_playwright
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 FPS, WORKERS = 60, 3  # every frame depends only on its time, so browsers can share the work
-STILLS = (0.6, 1.6, 3, 4.8, 6.8, 8.7, 9.4, 11, 12.7, 13.4, 14.5, 17, 18.1, 19.1, 20.1, 21, 22.4, 23.6, 24.6, 25.8, 26.9, 28.6, 30, 32, 33.4, 34.2, 35.5)
+STILLS = (0.6, 1.6, 3, 4.8, 6.8, 8.7, 9.4, 11, 12.7, 13.4, 14.5, 17, 18.1, 19.1, 20.1, 21, 22.4, 23.6, 24.6, 25.8, 26.9, 28.6, 30, 32, 33.45, 34, 34.5, 35.4, 36.75, 37.3, 38.2, 39.5)
 WING = "M7.5 0V-34C9 -15 15.5 -3 29.5 0Z"
 
 
@@ -96,7 +96,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as folder:
         if "--stills" in sys.argv:
             draw(folder, [(f"{i:04d}", t) for i, t in enumerate(STILLS)])
-            run("-i", f"{folder}/%04d.jpg", "-vf", "scale=640:-1,tile=4x7:padding=6", "-frames:v", 1, "-update", 1, HERE / "contact.jpg")
+            run("-i", f"{folder}/%04d.jpg", "-vf", "scale=640:-1,tile=4x9:padding=6", "-frames:v", 1, "-update", 1, HERE / "contact.jpg")
             return
         with film() as page:
             seconds = page.evaluate("window.DURATION")
@@ -107,11 +107,7 @@ def main() -> None:
         out = HERE / "phasor.mp4"
         run("-framerate", FPS, "-i", f"{folder}/%04d.jpg", "-i", HERE / "music.wav", "-c:v", "libx264", "-preset", "medium", "-crf", 18,
             "-pix_fmt", "yuv420p", "-af", "loudnorm=I=-14:TP=-1.5:LRA=9,aresample=48000", "-c:a", "aac", "-b:a", "256k", "-t", seconds, "-movflags", "+faststart", out)
-        # GitHub does not play repository videos inside a README, so a silent moving preview links to the film.
-        first, *rest = [Image.open(f"{folder}/{n}.jpg").resize((960, 540), Image.LANCZOS) for n, _ in frames[:: FPS // 10]]
-        (ROOT / "docs").mkdir(exist_ok=True)
-        first.save(ROOT / "docs" / "film.webp", save_all=True, append_images=rest, duration=100, loop=0, quality=70, method=4)
-        print(out.stat().st_size, (ROOT / "docs" / "film.webp").stat().st_size)
+        print(out.stat().st_size)
 
 
 if __name__ == "__main__":

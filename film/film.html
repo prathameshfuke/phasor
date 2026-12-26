@@ -14,7 +14,7 @@
 const W = 1920, H = 1080, CX = W / 2, CY = H / 2, BEAT = 0.5;
 const GROUND = "#07090c", INK = "#eef1f4", DIM = "#8b96a1", BLUE = "#7cc0f8", AMBER = "#f7b955", RED = "#f4736c";
 const c = document.getElementById("c").getContext("2d");
-window.DURATION = 36;
+window.DURATION = 40;
 
 const clamp = (x, a = 0, b = 1) => Math.min(Math.max(x, a), b);
 const mix = (a, b, t) => a + (b - a) * t;
@@ -184,8 +184,18 @@ const SCENES = [
     c.drawImage(D.ui, CX - w / 2, y, w, h); c.restore();
     c.strokeStyle = "#33404b"; c.lineWidth = 2; c.beginPath(); c.roundRect(CX - w / 2, y, w, h, 14); c.stroke();
   }],
-  [33, 36, (t) => {                                     // the mark assembles from the carrier
-    const s = 5.2, y0 = 235, grow = spring(t - 0.1, 8, 8), wing = spring(t - 0.5, 8, 9);
+  [33, 37, (t) => {                                     // what it is built with
+    const rows = [["NumPy, SciPy", "measure it."], ["PyTorch", "names it."], ["FastAPI", "serves it."], ["React", "shows it."]];
+    const end = inout((t - 3.55) / 0.42);               // the carrier shrinks into the bar of the logo
+    spine(mix(H * 1.02 * spring(t + 0.05, 9, 5), 52 * 5.2, end), CX, mix(CY, 235 + 32 * 5.2, end), mix(7, 26, end));
+    rows.forEach(([tool, job], i) => {
+      const s = t - 0.1 - i * BEAT, lit = 1 - out((s - BEAT) / 0.5) * (i < rows.length - 1 ? 0.45 : 0) * (1 - inout((t - 1.95) / 0.35));
+      c.save(); c.globalAlpha = 1; split(tool, job, s, 0, 3.7 - 0.1 - i * BEAT, { size: 118, y: 318 + i * 178, stagger: 0.07 }); c.restore();
+      if (lit < 1) { c.globalAlpha = 1 - lit; c.fillStyle = GROUND; c.fillRect(0, 205 + i * 178, CX - 12, 165); c.fillRect(CX + 12, 205 + i * 178, CX, 165); c.globalAlpha = 1; }
+    });
+  }],
+  [37, 40, (t) => {                                     // the mark assembles from the carrier
+    const s = 5.2, y0 = 235, grow = 1, wing = spring(t - 0.5, 8, 9);
     c.save(); c.translate(CX - 32 * s, y0); c.scale(s, s);
     for (const side of [1, -1]) {
       c.save(); c.translate(32, 56); c.scale(side * wing, wing); c.fillStyle = BLUE; c.fill(new Path2D(D.wing)); c.restore();
