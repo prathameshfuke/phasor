@@ -8,6 +8,20 @@ It takes `.iq` and `.wav` files, runs on a CPU, and serves its web interface and
 
 [![Phasor in 36 seconds. Click for the film with sound.](docs/film.webp)](film/phasor.mp4)
 
+## See it
+
+**A clean QPSK signal.** The spectrum and waterfall, the measured figures, the constellation, and what the classifier thinks.
+
+![Phasor analysing a clean QPSK recording](docs/app.webp)
+
+**A jammed OFDM signal.** The red mark is the jammer. The dark stripe is a 3 ms dropout. Both are reported with their frequency or time.
+
+![Phasor finding a jammer and a dropout in an OFDM recording](docs/jammed.webp)
+
+**A faulty BPSK transmitter.** Carrier drift, a spur and oscillator leakage, all found in one recording, and the bits still recovered.
+
+![Phasor finding three faults in a BPSK recording](docs/drifting.webp)
+
 ## Run it
 
 ```bash
@@ -73,7 +87,7 @@ Both tests use synthetic signals. The full numbers are in [`models/metrics.json`
 
 - **Error correction and interleaving are not analysed.** `BITSTREAM_ANALYZERS` in `demodulator.py` is the place to add them: a list of functions that receive the recovered bits.
 - **Bits keep a phase ambiguity.** Without a known preamble, BPSK bits may be inverted and QPSK symbols may be rotated by a multiple of 90°.
-- **The classifier has only seen synthetic signals.** Expect lower accuracy on real recordings with multipath fading, or with modulations outside the ten classes, which it will still label as one of them.
+- **Real recordings are much harder than the synthetic tests.** On 18 published off-air recordings (FM, GSM, LTE, satellites, tyre sensors) it named 7 modulations and found 2 of 13 symbol rates. Run `python -m tests.real_recordings` to repeat this. A modulation outside the ten classes is still labelled as one of them.
 - **SNR of unfiltered OFDM tops out near 23 dB.** Its spectral skirts look like a noise floor, so cleaner signals are under-reported.
 - **One signal at a time.** With several emissions in a capture, the strongest is analysed.
 
