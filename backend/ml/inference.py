@@ -27,16 +27,18 @@ def load_model() -> tuple[AMCNet, list[str]]:
 
 def windows(cap: Capture, par: Parameters) -> np.ndarray:
     """Centre the signal and bring its bandwidth into the range the network was trained on."""
-    x = cap.active
-    x = x * np.exp(-2j * np.pi * par.cfo_hz / cap.fs * np.arange(len(x)))
-    if par.obw_hz < 0.1 * cap.fs:
-        x = resample_poly(x, 1, max(1, min(int(0.2 * cap.fs / par.obw_hz), len(x) // (4 * WINDOW))))
-    if len(x) < WINDOW:
-        x = np.resize(x, WINDOW)
-    starts = np.arange(0, len(x) - WINDOW + 1, HOP)
-    if len(starts) > MAX_WINDOWS:
-        starts = starts[np.linspace(0, len(starts) - 1, MAX_WINDOWS).astype(int)]
-    return np.stack([x[s:s + WINDOW] for s in starts]).astype(np.complex64)
+    parts = []
+    for a, b in sorted(cap.bursts, key=lambda s: s[0] - s[1])[:MAX_WINDOWS]:  # longest first
+        x = cap.iq[a:b] * np.exp(-2j * np.pi * par.cfo_hz / cap.fs * np.arange(b - a))
+        if par.obw_hz < 0.1 * cap.fs:
+            x = resample_poly(x, 1, max(1, min(int(0.2 * cap.fs / par.obw_hz), len(x) // (4 * WINDOW))))
+        if len(x) < WINDOW:
+            x = np.resize(x, WINDOW)
+        parts.append(np.lib.stride_tricks.sliding_window_view(x, WINDOW)[::HOP])
+    w = np.concatenate(parts)
+    if len(w) > MAX_WINDOWS:
+        w = w[np.linspace(0, len(w) - 1, MAX_WINDOWS).astype(int)]
+    return w.astype(np.complex64)
 
 
 @torch.no_grad()

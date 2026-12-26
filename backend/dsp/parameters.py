@@ -5,12 +5,13 @@ from dataclasses import dataclass
 
 import numpy as np
 from scipy import fft as sfft
-from scipy.ndimage import binary_closing, label, median_filter, uniform_filter1d
+from scipy.ndimage import binary_closing, label, maximum_filter1d, median_filter, uniform_filter1d
 from scipy.signal import welch
 from scipy.stats import theilslopes
 
 from .loader import Capture
 
+MAX_FFT_LENGTH = 5000  # samples; whole frames repeat at longer lags than this
 EPS = 1e-20
 
 
@@ -29,7 +30,7 @@ class Line:
 class Parameters:
     freqs: np.ndarray          # baseband Hz
     psd: np.ndarray            # linear, unit-RMS signal sums to 1
-    noise_floor: float         # linear, per bin
+    noise_floor: float         # linear, per bin, typical value inside the receiver's passband
     band_hz: tuple[float, float]
     obw_hz: float
     bw3_hz: float
@@ -77,27 +78,62 @@ def find_lines(f: np.ndarray, p: np.ndarray, min_excess_db: float = 10) -> list[
     return sorted(out, key=lambda line: -line.excess_db)
 
 
-def occupied_band(f: np.ndarray, p: np.ndarray) -> tuple[float, float, float, float, float]:
-    """(low, high, centroid, -3 dB width, noise floor per bin) of the strongest emission.
+def _smooth(p: np.ndarray) -> np.ndarray:
+    k = len(p)
+    return uniform_filter1d(median_filter(p, k // 64 | 1, mode="wrap"), max(k // 128, 1), mode="wrap")
 
+
+def _strongest(smooth: np.ndarray, noise: np.ndarray, mask: np.ndarray) -> np.ndarray | None:
+    """Bins of the emission with the most power above the noise."""
+    regions, count = label(binary_closing(mask, np.ones(len(smooth) // 25 | 1)) | mask)
+    excess = np.maximum(smooth - noise, 0)
+    if not count or excess.sum() <= 0:
+        return None
+    return regions == 1 + int(np.argmax([excess[regions == r].sum() for r in range(1, count + 1)]))
+
+
+def _pedestal(smooth: np.ndarray, floor: float, region: np.ndarray) -> float | None:
+    """Noise level inside a receiver's passband, when the lowest part of the spectrum is only its stopband.
+
+    Such a recording shows a wide level step far above the floor with the signal standing on it.
+    """
+    s = db(smooth[region])
+    s = s[s > s.max() - 35]
+    count, edges = np.histogram(s, np.arange(s.max() - 35, s.max() - 5, 1.0))
+    level = edges[int(np.argmax(uniform_filter1d(count.astype(float), 3)))] + 0.5
+    flat = float((np.abs(s - level) < 2).mean())
+    return float(10 ** (level / 10)) if flat > 0.2 and level - db(floor) > 15 else None
+
+
+def occupied_band(f: np.ndarray, p: np.ndarray, quiet: np.ndarray | None = None
+                  ) -> tuple[float, float, float, float, np.ndarray]:
+    """(low, high, centroid, -3 dB width, noise power in each bin) of the strongest emission.
+
+    `quiet` is the spectrum between bursts, if there is one: the best measure of the noise.
     Works on a median-filtered PSD so spurs neither widen nor capture the band.
     """
     k = len(p)
-    smooth = uniform_filter1d(median_filter(p, k // 64 | 1, mode="wrap"), max(k // 128, 1), mode="wrap")
+    smooth = _smooth(p)
     floor = float(np.percentile(smooth, 8))
-    mask = smooth > 1.5 * floor
+    noise = np.full(k, floor)
+    if quiet is not None and 0.5 < np.percentile(smooth / np.maximum(_smooth(quiet), EPS), 8) < 2:
+        noise = np.maximum(_smooth(quiet), EPS)
+    mask = smooth > 1.5 * noise
     if mask.sum() < k // 128:  # signal narrower than the median window: use the PSD itself
-        smooth, mask = p, p > max(4 * floor, 0.01 * p.max())
-    regions, count = label(binary_closing(mask, np.ones(k // 25 | 1)) | mask)
-    excess = np.maximum(smooth - floor, 0)
-    if not count or excess.sum() <= 0:
-        return float(f[0]), float(f[-1]), 0.0, float(f[-1] - f[0]), floor
-    best = 1 + int(np.argmax([excess[regions == r].sum() for r in range(1, count + 1)]))
-    e = np.where(regions == best, excess, 0)
+        smooth, mask = p, p > np.maximum(4 * noise, 0.01 * p.max())
+    region = _strongest(smooth, noise, mask)
+    if region is None:
+        return float(f[0]), float(f[-1]), 0.0, float(f[-1] - f[0]), noise
+    level = _pedestal(smooth, floor, region)
+    if level:
+        noise = np.where(region, level, floor)
+        inner = _strongest(smooth, noise, region & (smooth > 1.5 * level))
+        region = region if inner is None else inner
+    e = np.where(region, np.maximum(smooth - noise, 0), 0)
     c = np.cumsum(e) / e.sum()
     lo, hi = np.interp([0.005, 0.995], c, f)
     strong = np.flatnonzero(e > e.max() / 2)
-    return float(lo), float(hi), float((e * f).sum() / e.sum()), float(f[strong[-1]] - f[strong[0]] + f[1] - f[0]), floor
+    return float(lo), float(hi), float((e * f).sum() / e.sum()), float(f[strong[-1]] - f[strong[0]] + f[1] - f[0]), noise
 
 
 def channelize(x: np.ndarray, fs: float, center: float, width: float, slope: float = 0.0,
@@ -150,24 +186,68 @@ def _drift(y: np.ndarray, fs: float, order: int, reach: float, obw: float) -> tu
     return float(slope), float(total / error) if total > (0.001 if order else 0.03) * obw else 0.0
 
 
-def _symbol_rate(y: np.ndarray, fs: float, obw: float) -> tuple[float | None, str]:
-    """Cyclostationary line in |y|^2 (linear modulation) or in squared instantaneous frequency (FSK)."""
-    y = y[: 1 << 18]
-    inst = np.angle(y[1:] * np.conj(y[:-1]))
-    inst = np.clip(inst - np.median(inst), *np.percentile(inst - np.median(inst), [1, 99]))
-    best: tuple[float, float | None, str] = (30.0, None, "not detected")  # 30 = false-alarm threshold over the median
-    for name, feature in (("squared envelope", np.abs(y) ** 2), ("instantaneous frequency", inst ** 2)):
-        n = len(feature)
-        p = np.abs(sfft.rfft((feature - feature.mean()) * np.hanning(n))) ** 2
-        lo, hi = int(0.35 * obw * n / fs), min(int(1.4 * obw * n / fs), len(p) - 2)
-        if hi - lo < 32:
-            continue
-        # Compare with the higher of the two sides, so the edge of an audio spectrum is not taken for a line.
-        med = np.pad(median_filter(p[: hi + 200], 101, mode="nearest"), 56, mode="edge")
-        ratio = p[lo:hi] / (np.maximum(med[lo:hi], med[lo + 112:hi + 112]) + EPS)
-        i = int(np.argmax(ratio))
-        if ratio[i] > best[0]:
-            best = (float(ratio[i]), (lo + i + _parabolic(p, lo + i)) * fs / n, name)
+def _segments(parts: list[np.ndarray], size: int) -> np.ndarray:
+    """Windowed, half-overlapping pieces of every part, one per row."""
+    return np.concatenate([np.lib.stride_tricks.sliding_window_view(v, size)[:: size // 2] for v in parts]) * np.hanning(size)
+
+
+def _paired_lines(parts: list[np.ndarray], order: int, reach: float, size: int) -> np.ndarray:
+    """Power of y**order at equal distances above and below its carrier line, the weaker of the two sides.
+    Each segment is centred on its own carrier line, so Doppler shift does not smear the result."""
+    p = np.abs(sfft.fft(_segments([v ** order for v in parts], size), axis=1)) ** 2
+    near = np.r_[0:int(reach * size) + 1, -int(reach * size):0]
+    shift = near[np.argmax(p[:, near], axis=1)]
+    p = p[np.arange(len(p))[:, None], (np.arange(size) + shift[:, None]) % size].mean(0)
+    return np.minimum(p[: size // 2], p[-np.arange(size // 2)])
+
+
+def _symbol_rate(parts: list[np.ndarray], fs: float, obw: float) -> tuple[float | None, str]:
+    """Line at the symbol rate in |y|^2 (linear modulation), in the squared instantaneous frequency (FSK),
+    or on both sides of the carrier line of y^2 and y^4 (PSK with little excess bandwidth).
+
+    `parts` are the bursts of one signal; their spectra are averaged."""
+    parts = [v[: 1 << 18] for v in parts]
+    turns = [np.angle(v[1:] * np.conj(v[:-1])) for v in parts]
+    middle = np.median(np.concatenate(turns))
+    low_end, high_end = np.percentile(np.concatenate(turns) - middle, [1, 99])
+    inst = [np.clip(v - middle, low_end, high_end) for v in turns]
+    parts = [v[:-1] for v in parts]
+    envelope = [np.abs(v) ** 2 for v in parts]
+    squared = [v ** 2 for v in inst]
+    jumps = [np.abs(np.diff(v, append=v[-1])) for v in inst]
+
+    def real(features: list[np.ndarray], size: int) -> np.ndarray:
+        return (np.abs(sfft.rfft(_segments([v - v.mean() for v in features], size), axis=1)) ** 2).mean(0)
+
+    shortest = min(map(len, parts))
+    best: tuple[float, float | None, str] = (1.0, None, "not detected")
+    # One long transform finds the weakest steady line; averaged short ones find a line that drifts.
+    for size in dict.fromkeys((shortest, min(shortest, 1 << 15), min(shortest, 1 << 13))):
+        averages = sum((len(v) - size) // (size // 2) + 1 for v in parts)
+        limit = 30.0 if averages < 4 else 1 + 9 / np.sqrt(averages)  # false-alarm limit over the median
+        for name, p, low in (("squared envelope", real(envelope, size), 0.35),
+                             ("instantaneous frequency", real(squared, size), 0.35),
+                             ("lines beside the x² carrier", _paired_lines(parts, 2, 0.24 * obw / fs, size), 0.35),
+                             ("lines beside the x⁴ carrier", _paired_lines(parts, 4, 0.48 * obw / fs, size), 0.35),
+                             ("frequency transitions", real(jumps, size), 0.07)):
+            first, hi = max(int(0.05 * obw * size / fs), 4), min(int(1.4 * obw * size / fs), len(p) - 2)
+            lo = max(int(low * obw * size / fs), 8)
+            if hi - lo < 32:
+                continue
+            # Compare with the higher of the two sides, so the edge of an audio spectrum is not taken for a line.
+            med = np.pad(median_filter(p[: hi + 200], 101, mode="nearest"), 56, mode="edge")
+            ratio = p[:hi] / (np.maximum(med[:hi], med[112:hi + 112]) + EPS)
+            i = lo + int(np.argmax(ratio[lo:]))
+            if ratio[i] / limit <= best[0]:
+                continue
+            score = float(ratio[i]) / limit
+            # Wide FSK and line codes give lines at multiples of the symbol rate: take the lowest clear one.
+            for k in range(8, 1, -1):
+                near = np.arange(round(i / k) - 1, round(i / k) + 2)
+                if near[0] >= first and ratio[near].max() > max(limit, 0.2 * ratio[i]):
+                    i = int(near[np.argmax(ratio[near])])
+                    break
+            best = (score, (i + _parabolic(p, i)) * fs / size, name)
     return best[1], best[2]
 
 
@@ -186,16 +266,36 @@ def _symbol_rate_autocorr(y: np.ndarray, fs: float, obw: float) -> float | None:
     return float(fs / (i + 0.5 * (a - c) / (a - 2 * b + c)))
 
 
+def _block_line(w: np.ndarray, lag: int) -> float:
+    """How clearly the match between w and w delayed by `lag` comes and goes once per OFDM block.
+    A prefix is 2% to 34% of the FFT length. Repeated frames match all the time, or at the frame rate itself."""
+    z = w[lag:] * np.conj(w[:-lag])
+    n = len(z)
+    p = np.abs(sfft.fft((z - z.mean()) * np.hanning(n))) ** 2
+    lo, hi = int(n / (1.34 * lag)), int(n / (1.02 * lag)) + 1
+    return float(p[lo:hi].max() / (np.median(p[lo // 2: 2 * hi]) + EPS))
+
+
 def _cyclic_prefix(y: np.ndarray, fs: float, obw: float) -> int | None:
     """OFDM repeats the end of each symbol, so the signal correlates with itself one FFT length later."""
-    n = sfft.next_fast_len(2 * len(y))
-    r = np.abs(sfft.ifft(np.abs(sfft.fft(y, n)) ** 2))
-    lo, hi = int(16 * fs / obw), min(len(y) // 8, 20000)
+    lo, hi = int(16 * fs / obw), min(len(y) // 8, MAX_FFT_LENGTH)
     if hi - lo < 16:
         return None
+    n = sfft.next_fast_len(2 * len(y))
+    spectrum = sfft.fft(y, n)
+    # Flatten the band first, so that multipath and filters leave no correlation of their own.
+    shape = uniform_filter1d(np.abs(spectrum) ** 2, n // lo | 1, mode="wrap")
+    spectrum *= np.where(shape > 0.05 * shape.max(), 1 / np.sqrt(np.maximum(shape, EPS)), 0)
+    r = np.abs(sfft.ifft(np.abs(spectrum) ** 2))
     r = r[lo:hi] / r[0]
-    i = int(np.argmax(r))
-    return lo + i if r[i] > max(0.04, 8 / np.sqrt(len(y) * obw / fs)) else None
+    around = median_filter(r, 81, mode="nearest")
+    clear = np.flatnonzero((r > max(0.01, 5 / np.sqrt(len(y) * obw / fs))) & (r > 4 * around) & (r == maximum_filter1d(r, 9)))
+    if not len(clear):
+        return None
+    flat = sfft.ifft(spectrum)[: len(y)]
+    line, lag = max((_block_line(flat, lo + int(i)), lo + int(i)) for i in clear[np.argsort(-r[clear])][:6])
+    # ponytail: dense pilots can win at a fraction of the FFT length (one LTE cell in four); fitting the pilot grid would fix it.
+    return lag if line > 40 else None
 
 
 def m2m4_snr_db(symbols: np.ndarray) -> float | None:
@@ -209,13 +309,16 @@ def m2m4_snr_db(symbols: np.ndarray) -> float | None:
 def extract(cap: Capture) -> Parameters:
     x, fs = cap.active, cap.fs
     f, p = power_spectrum(x, fs)
-    lo, hi, center, bw3, floor = occupied_band(f, p)
+    quiet = cap.quiet
+    lo, hi, center, bw3, noise_bins = occupied_band(
+        f, p, power_spectrum(quiet, fs, len(p))[1] if len(quiet) >= 8 * len(p) else None)
+    typical = float(np.median(noise_bins[(f >= lo) & (f <= hi)])) if hi > lo else float(np.median(noise_bins))
     obw = max(hi - lo, 2 * (f[1] - f[0]))
 
     # A line near the middle that outweighs the rest of the band is an AM-style carrier, i.e. signal.
     lines = find_lines(f, p)
     inside = (f >= lo - 0.1 * obw) & (f <= hi + 0.1 * obw)
-    in_band = float(np.maximum(p[inside] - floor, 0).sum())
+    in_band = float(np.maximum(p[inside] - noise_bins[inside], 0).sum())
     carrier = next((q for q in lines if abs(q.freq_hz - (lo + hi) / 2) < 0.1 * obw
                     and q.power > 0.33 * in_band), None)
     if carrier is None and lines:
@@ -227,7 +330,7 @@ def extract(cap: Capture) -> Parameters:
             lo, hi, bw3 = top.freq_hz - obw / 2, top.freq_hz + obw / 2, 1.5 * (f[1] - f[0])
     spurs = [q for q in lines if q is not carrier]
     signal = max(in_band - sum(q.power for q in spurs if lo <= q.freq_hz <= hi), EPS)
-    noise = max(floor * len(p), EPS)
+    noise = max(float(noise_bins.sum()), EPS)
 
     notches = tuple(q.freq_hz for q in spurs)
     width, reach = 1.4 * obw, 0.12 * obw
@@ -248,11 +351,13 @@ def extract(cap: Capture) -> Parameters:
     if order:
         cfo += _power_line(y, fs, order, reach)[0]
     useful = _cyclic_prefix(y, fs, obw)
+    bursts = [y] + [channelize(cap.iq[a:b], fs, carrier.freq_hz if carrier else center, width, notches=notches)
+                    for a, b in cap.bursts[:200] if 0.6 * len(x) <= b - a and cap.active_span != (a, b)]
     # OFDM has cyclic lines of its own, at multiples of its block rate; they are not a single-carrier clock.
-    rate, rate_method = (None, "cyclic prefix found: OFDM") if useful else _symbol_rate(y, fs, obw)
+    rate, rate_method = (None, "cyclic prefix found: OFDM") if useful else _symbol_rate(bursts, fs, obw)
     return Parameters(
-        freqs=f, psd=p, noise_floor=floor, band_hz=(lo, hi), obw_hz=obw, bw3_hz=bw3,
-        snr_db=float(db(signal / noise)), snr_inband_db=float(db(signal / noise * fs / obw)),
+        freqs=f, psd=p, noise_floor=typical, band_hz=(lo, hi), obw_hz=obw, bw3_hz=bw3,
+        snr_db=float(db(signal / noise)), snr_inband_db=float(db(signal / (typical * obw / (f[1] - f[0])))),
         cfo_hz=cfo, cfo_method=method, cfo_order=order, drift_hz_s=slope, drift_sigma=sigma,
         symbol_rate=rate, symbol_rate_method=rate_method, symbol_rate_autocorr=_symbol_rate_autocorr(y, fs, obw),
         lines=spurs, ofdm_useful_samples=useful)

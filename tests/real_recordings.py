@@ -1,6 +1,6 @@
 """Try the pipeline on over-the-air recordings published by others:  python -m tests.real_recordings [--held-out | --all | name ...]
 
-Downloads about 60 MB from public GitHub repositories, pinned to a commit, into real_recordings/ (not in git).
+Downloads about 80 MB from public GitHub repositories, pinned to a commit, into real_recordings/ (not in git).
 Writes models/real_recordings.json. This is a report, not a test: nothing fails when an answer is wrong.
 """
 from __future__ import annotations

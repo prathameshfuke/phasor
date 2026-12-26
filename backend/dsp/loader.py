@@ -12,6 +12,8 @@ from scipy.signal import hilbert
 
 MAX_SAMPLES = 1 << 20  # ponytail: only the first ~1M samples are analysed; page through the file if longer captures matter
 MIN_SAMPLES = 2048
+MIN_BURST = 512
+WARM_UP = 1024  # samples a receiver may need to settle
 DEFAULT_FS = 1_000_000.0
 DTYPES = ("cf32", "cs16", "cu8")
 EXTENSIONS = {".iq": None, ".bin": None, ".cf32": "cf32", ".cfile": "cf32", ".fc32": "cf32",
@@ -41,8 +43,20 @@ class Capture:
     @property
     def active(self) -> np.ndarray:
         """Longest active burst."""
-        a, b = max(self.bursts, key=lambda s: s[1] - s[0])
+        a, b = self.active_span
         return self.iq[a:b]
+
+    @property
+    def active_span(self) -> tuple[int, int]:
+        return max(self.bursts, key=lambda s: s[1] - s[0])
+
+    @property
+    def quiet(self) -> np.ndarray:
+        """Samples between bursts, where only noise is left. Empty for a continuous signal."""
+        off = np.arange(len(self.iq)) >= WARM_UP
+        for a, b in self.bursts:
+            off[max(a - 256, 0):b + 256] = False
+        return self.iq[off]
 
 
 def guess_dtype(data: bytes) -> str:
@@ -109,10 +123,40 @@ def real_to_baseband(x: np.ndarray, fs: float) -> tuple[np.ndarray, float, float
     return a[::2].astype(np.complex64), fs / 2, fs / 4
 
 
+def _on_threshold(level: np.ndarray) -> float | None:
+    """Power in dB that separates signal from silence, or None when the capture has only one power level.
+
+    Otsu's split of the histogram, accepted only if the two groups are far apart for their own spread.
+    """
+    level = level[:: max(len(level) // 100_000, 1)]
+    if np.ptp(level) < 3:
+        return None
+    count, edges = np.histogram(level, 256)
+    mid = (edges[1:] + edges[:-1]) / 2
+    below = np.cumsum(count)
+    above = below[-1] - below
+    total = np.cumsum(count * mid)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        between = np.nan_to_num(below * above * (total / below - (total[-1] - total) / above) ** 2)
+    cut = edges[1 + int(np.argmax(between))]
+    lo, hi = level[level <= cut], level[level > cut]
+    if not len(lo) or not len(hi):
+        return None
+    a, b = np.median(lo), np.median(hi)
+    spread = 1.48 * (np.median(np.abs(lo - a)) + np.median(np.abs(hi - b))) / 2
+    return float(max((a + b) / 2, b - 10)) if b - a > max(3.0, 6 * spread) else None
+
+
 def find_bursts(x: np.ndarray, win: int = 256) -> list[tuple[int, int]]:
-    """Stretches whose smoothed power is within 10 dB of the strong part of the capture."""
+    """Stretches with the signal on. A continuous signal is one burst."""
     p = uniform_filter1d(np.abs(x) ** 2, win, mode="nearest")
-    on = p > 0.1 * np.percentile(p, 90)
+    if len(p) > 4 * WARM_UP and p[:WARM_UP // 2].max() > 10 * p[WARM_UP:].max():  # a start-up click, not signal
+        return [(a + WARM_UP, b + WARM_UP) for a, b in find_bursts(x[WARM_UP:], win)]
+    level = 10 * np.log10(np.maximum(p, 1e-9 * p.max()))
+    threshold = _on_threshold(level)
+    if threshold is None:
+        return [(0, len(x))]
+    on = level > threshold
     edges = np.flatnonzero(np.diff(np.r_[0, on.astype(np.int8), 0])).reshape(-1, 2)
     merged: list[list[int]] = []
     for a, b in edges:
@@ -120,7 +164,7 @@ def find_bursts(x: np.ndarray, win: int = 256) -> list[tuple[int, int]]:
             merged[-1][1] = int(b)
         else:
             merged.append([int(a), int(b)])
-    return [(a, b) for a, b in merged if b - a >= MIN_SAMPLES] or [(0, len(x))]
+    return [(a, b) for a, b in merged if b - a >= MIN_BURST] or [(0, len(x))]
 
 
 def load_capture(data: bytes, filename: str, sample_rate: float | None = None, dtype: str | None = None) -> Capture:

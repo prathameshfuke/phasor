@@ -4,10 +4,10 @@
   {
    "snr_db": 0,
    "captures": 60,
-   "modulation_accuracy": 0.9333333333333333,
+   "modulation_accuracy": 1.0,
    "symbol_rate_found": 0.9761904761904762,
-   "cfo_error_hz_median": 1.9186652189509914,
-   "snr_error_db_median": 0.265973690733626,
+   "cfo_error_hz_median": 1.9186450215565856,
+   "snr_error_db_median": 0.2684561813788181,
    "captures_with_false_alarm": 0.0,
    "ber_median": {
     "BPSK": 0.0,
@@ -18,10 +18,10 @@
   {
    "snr_db": 5,
    "captures": 60,
-   "modulation_accuracy": 0.9833333333333333,
+   "modulation_accuracy": 1.0,
    "symbol_rate_found": 1.0,
-   "cfo_error_hz_median": 1.5012781611148966,
-   "snr_error_db_median": 0.23560742641437304,
+   "cfo_error_hz_median": 1.5011047282205254,
+   "snr_error_db_median": 0.2356075442099499,
    "captures_with_false_alarm": 0.0,
    "ber_median": {
     "BPSK": 0.0,
@@ -34,8 +34,8 @@
    "captures": 60,
    "modulation_accuracy": 1.0,
    "symbol_rate_found": 1.0,
-   "cfo_error_hz_median": 1.6480927401971712,
-   "snr_error_db_median": 0.23595904200220907,
+   "cfo_error_hz_median": 1.6481546207432984,
+   "snr_error_db_median": 0.23595922894125998,
    "captures_with_false_alarm": 0.0,
    "ber_median": {
     "BPSK": 0.0,
@@ -48,8 +48,8 @@
    "captures": 60,
    "modulation_accuracy": 1.0,
    "symbol_rate_found": 1.0,
-   "cfo_error_hz_median": 1.7207493302230432,
-   "snr_error_db_median": 0.22979403438707635,
+   "cfo_error_hz_median": 1.7207831139130576,
+   "snr_error_db_median": 0.22979393267307557,
    "captures_with_false_alarm": 0.0,
    "ber_median": {
     "BPSK": 0.0,
@@ -58,13 +58,7 @@
    }
   }
  ],
- "misclassified": [
-  "16QAM at 0 dB read as 64QAM (0.48)",
-  "16QAM at 0 dB read as 64QAM (0.50)",
-  "64QAM at 0 dB read as 16QAM (0.48)",
-  "64QAM at 5 dB read as 16QAM (0.51)",
-  "WBFM at 0 dB read as GFSK (0.74)"
- ],
+ "misclassified": [],
  "false_alarms": [],
  "symbol_rate_missed": [
   "GFSK at 0 dB"

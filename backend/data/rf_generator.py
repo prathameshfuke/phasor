@@ -83,7 +83,7 @@ class Clean:
 def modulate(kind: str, n: int, rng: np.random.Generator, *, sps: float | None = None, alpha: float | None = None,
              h: float | None = None, audio: tuple[float, float] | None = None, depth: float | None = None,
              deviation: float | None = None, nfft: int | None = None, cp: int | None = None,
-             occupancy: float | None = None) -> Clean:
+             occupancy: float | None = None, bt: float | None = None, manchester: bool = False, load: float = 1) -> Clean:
     """One clean signal. Every unset parameter is drawn at random."""
     sps = sps or rng.uniform(3.5, 10)
     nsym = int(n / sps) + 2 * SPAN + 3
@@ -92,6 +92,8 @@ def modulate(kind: str, n: int, rng: np.random.Generator, *, sps: float | None =
         a = alpha or rng.uniform(0.2, 0.5)
         points = CONSTELLATIONS[kind]
         idx = rng.integers(len(points), size=nsym)
+        if manchester:  # only meaningful for BPSK: every bit is sent as two opposite half-symbols
+            idx = np.repeat(idx, 2)[:nsym] ^ (np.arange(nsym) & 1)
         if kind == "BPSK":
             bits = idx.astype(np.uint8)
         elif kind == "QPSK":
@@ -99,8 +101,10 @@ def modulate(kind: str, n: int, rng: np.random.Generator, *, sps: float | None =
         x = _shape(points[idx], sps, n, rng.random(), lambda t: rrc(t, a))
     elif kind == "GFSK":
         h = h or rng.uniform(0.35, 0.8)
-        bt = rng.uniform(0.3, 0.6)
+        bt = bt or rng.uniform(0.3, 0.6)
         bits = rng.integers(2, size=nsym, dtype=np.uint8)
+        if manchester:
+            bits = np.repeat(bits, 2)[:nsym] ^ (np.arange(nsym) & 1).astype(np.uint8)
         f = _shape(2.0 * bits - 1, sps, n, rng.random(), lambda t: _gauss_pulse(t, bt))
         x = np.exp(2j * np.pi * np.cumsum(f * h / 2 / sps))
     elif kind == "AM-DSB":
@@ -113,12 +117,15 @@ def modulate(kind: str, n: int, rng: np.random.Generator, *, sps: float | None =
     elif kind == "OFDM":
         nfft = nfft or int(rng.choice([64, 128, 256]))
         cp = cp or nfft // int(rng.choice([4, 8, 16]))
-        half = max(4, int(nfft * (occupancy or rng.uniform(0.2, 0.85)) / 2))
+        half = min(max(4, int(nfft * (occupancy or rng.uniform(0.2, 0.85)) / 2)), nfft // 2 - 1)
         blocks = n // (nfft + cp) + 2
         points = CONSTELLATIONS[str(rng.choice(["QPSK", "16QAM"]))]
         grid = np.zeros((blocks, nfft), complex)
         used = np.r_[1:half + 1, -half:0]
         grid[:, used] = points[rng.integers(len(points), size=(blocks, len(used)))]
+        if load < 1:  # idle resource blocks of 12 subcarriers carry only every sixth subcarrier, as pilots
+            idle = np.repeat(rng.random((blocks, nfft // 12 + 1)) > load, 12, axis=1)[:, :nfft]
+            grid[idle & (np.arange(nfft) % 6 != 0)] = 0
         t = np.fft.ifft(grid, axis=1)
         start = rng.integers(nfft + cp)
         x = np.concatenate([t[:, nfft - cp:], t], 1).ravel()[start:start + n]
@@ -162,12 +169,63 @@ def training_frame(kind: str, snr_db: float, rng: np.random.Generator) -> np.nda
     return (y / np.sqrt(np.mean(np.abs(y) ** 2))).astype(np.complex64)
 
 
-def make_dataset(frames: int, seed: int, snr: tuple[float, float] = (-10, 20)) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Balanced (frames, labels, snrs)."""
+def field_frame(kind: str, snr_db: float, rng: np.random.Generator) -> np.ndarray:
+    """A frame closer to off-air recordings: wider signal parameters, line coding, idle OFDM blocks, two-path
+    propagation, a receiver filter that colours the noise, burst edges and 8-bit samples."""
+    def log_uniform(lo: float, hi: float) -> float:
+        return float(np.exp(rng.uniform(np.log(lo), np.log(hi))))
+
+    kw: dict = {}
+    if kind in CONSTELLATIONS:
+        a = rng.uniform(0.12, 0.9)
+        kw = {"alpha": a, "sps": log_uniform(1.05 * (1 + a), 14), "manchester": kind == "BPSK" and rng.random() < 0.25}
+        width = (1 + a) / kw["sps"]
+    elif kind == "GFSK":
+        h = log_uniform(0.3, 6)
+        kw = {"h": h, "sps": log_uniform(max(3, (1 + h) / 0.8), 24), "bt": rng.uniform(0.3, 1.5), "manchester": rng.random() < 0.3}
+        width = (1 + h) / kw["sps"]
+    elif kind == "AM-DSB":
+        hi = log_uniform(0.01, 0.15)
+        kw, width = {"audio": (rng.uniform(0.0005, 0.004), hi), "depth": rng.uniform(0.2, 1)}, 2 * hi
+    elif kind == "WBFM":
+        hi = log_uniform(0.008, 0.08)
+        kw = {"audio": (rng.uniform(0.0005, 0.002), hi), "deviation": rng.uniform(max(0.04, 1.5 * hi), 0.35)}
+        width = min(2 * (kw["deviation"] * 0.6 + hi), 1)
+    else:
+        nfft, used = int(rng.choice([64, 128, 256, 512, 1024])), rng.uniform(0.2, 1)
+        kw = {"nfft": nfft, "cp": nfft // int(rng.choice([4, 8, 14, 16])), "occupancy": used, "load": rng.uniform(0.2, 1.3)}
+        width = 0.7 * used
+    x = modulate(kind, FRAME, rng, **kw).x
+    on = rng.random(9) < 0.3
+    if on[0]:
+        x = x + rng.uniform(0, 0.5) * np.exp(1j * rng.uniform(0, 2 * np.pi)) * np.roll(x, rng.integers(1, 7))
+    if on[1] and on[2]:
+        edge = int(rng.uniform(0.05, 0.4) * FRAME)
+        x[slice(None, edge) if rng.random() < 0.5 else slice(-edge, None)] = 0
+    y = impair(x, rng, snr_db=snr_db, cfo=rng.uniform(-0.03, 0.03) * min(1, 2 * width), drift=rng.uniform(-1, 1) * 5e-6 * on[3],
+               phase_noise=rng.uniform(0, 0.01) * on[4], iq_gain_db=rng.uniform(-1.5, 1.5) * on[5],
+               iq_phase_deg=rng.uniform(-6, 6) * on[5], lo_leak_db=rng.uniform(-30, -8) if on[6] else None,
+               spurs=((rng.uniform(-0.5, 0.5), rng.uniform(-25, -2)),) if on[7] else ())
+    if rng.random() < 0.6:
+        passband = rng.uniform(min(1.05 * width, 1), 1)
+        offset = rng.uniform(-1, 1) * max(passband - width, 0) / 2
+        distance = np.abs(np.fft.fftfreq(FRAME) - offset) - passband / 2
+        y = np.fft.ifft(np.fft.fft(y) * np.maximum(1 / (1 + np.exp(np.clip(distance / 0.006, -50, 50))), 10 ** rng.uniform(-4, -1.5)))
+    if on[8]:
+        scale = np.abs(y).max() * rng.uniform(0.6, 4) / 127
+        y = np.clip(np.round(y.real / scale), -127, 127) + 1j * np.clip(np.round(y.imag / scale), -127, 127)
+    return (y / np.sqrt(np.mean(np.abs(y) ** 2) + 1e-12)).astype(np.complex64)
+
+
+def make_dataset(frames: int, seed: int, snr: tuple[float, float] = (-10, 20), field: float = 0
+                 ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Balanced (frames, labels, snrs). `field` is the share of field_frame() frames; they get 10 dB more SNR."""
     rng = np.random.default_rng(seed)
     y = np.arange(frames) % len(CLASSES)
     s = rng.uniform(*snr, size=frames)
-    x = np.stack([training_frame(CLASSES[k], v, rng) for k, v in zip(y, s)])
+    in_field = np.arange(frames) // len(CLASSES) % 100 < 100 * field
+    s[in_field] += 10
+    x = np.stack([(field_frame if f else training_frame)(CLASSES[k], v, rng) for k, v, f in zip(y, s, in_field)])
     return x, y.astype(np.int64), s.astype(np.float32)
 
 

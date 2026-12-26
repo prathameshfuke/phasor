@@ -5,10 +5,10 @@ import numpy as np
 import pytest
 from scipy.io import wavfile
 
-from backend.data.rf_generator import CLASSES, FRAME, impair, make_dataset, modulate
+from backend.data.rf_generator import CLASSES, FRAME, field_frame, impair, make_dataset, modulate
 from backend.dsp.anomalies import detect
 from backend.dsp.demodulator import demodulate
-from backend.dsp.loader import CaptureError, load_capture
+from backend.dsp.loader import CaptureError, find_bursts, load_capture
 from backend.dsp.parameters import extract
 
 FS, N = 1e6, 1 << 16
@@ -228,3 +228,26 @@ def test_dataset_is_balanced_and_reproducible():
     assert x.shape == (200, FRAME) and np.isfinite(x).all()
     assert (np.bincount(y) == 20).all() and s.min() >= -10 and s.max() <= 20
     assert np.array_equal(x, make_dataset(200, seed=5)[0])
+
+
+@pytest.mark.parametrize("kind", CLASSES)
+def test_field_frames_are_usable(kind):
+    rng = np.random.default_rng(5)
+    for _ in range(40):
+        x = field_frame(kind, 10, rng)
+        assert x.shape == (1024,) and np.isfinite(x).all() and np.mean(np.abs(x) ** 2) == pytest.approx(1, abs=1e-3)
+
+
+def test_receiver_start_up_click_is_ignored():
+    rng = np.random.default_rng(6)
+    x = rng.normal(size=20_000) + 1j * rng.normal(size=20_000)
+    x[:100] *= 60
+    assert find_bursts(x) == [(1024, 20_000)]
+
+
+def test_short_bursts_are_found():
+    rng = np.random.default_rng(7)
+    x = 0.05 * (rng.normal(size=200_000) + 1j * rng.normal(size=200_000))
+    x[90_000:96_000] += np.exp(0.3j * np.arange(6_000))
+    (a, b), = find_bursts(x)
+    assert abs(a - 90_000) < 300 and abs(b - 96_000) < 300

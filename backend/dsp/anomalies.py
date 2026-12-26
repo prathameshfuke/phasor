@@ -75,6 +75,8 @@ def spurs(cap: Capture, par: Parameters, modulation: str) -> list[Finding]:
         if not cap.real_passband and abs(q.freq_hz) < 2.5 * cap.fs / len(par.freqs):
             continue  # 0 Hz belongs to the LO leakage detector
         inside = par.band_hz[0] <= q.freq_hz <= par.band_hz[1]
+        if inside and modulation == "GFSK" and par.symbol_rate and par.obw_hz > 2.5 * par.symbol_rate:
+            continue  # wide FSK has tones of its own
         f = q.freq_hz + cap.center_hz
         out.append(Finding("spur", _grade(q.excess_db, 18, 28), q.excess_db, limit, "dB",
                            f"Narrowband line at {f / 1e3:+,.2f} kHz, {q.excess_db:.1f} dB above the local floor, "
@@ -93,7 +95,7 @@ def clipping_dropout_impulses(cap: Capture, par: Parameters, modulation: str) ->
     if gaps:
         lost = 1e3 * sum(b - a for a, b in gaps) / cap.fs
         out.append(Finding("dropout", _grade(lost / (1e3 * len(cap.iq) / cap.fs), 0.02, 0.1), lost, 0.0, "ms",
-                           f"{len(gaps)} gap{'s' if len(gaps) > 1 else ''} where power falls more than 10 dB, {lost:.2f} ms "
+                           f"{len(gaps)} gap{'s' if len(gaps) > 1 else ''} with the signal off, {lost:.2f} ms "
                            f"in total, first at {1e3 * gaps[0][0] / cap.fs:.2f} ms: dropout or burst boundary."))
     # Impulses are short, so compare each sample with the power around it rather than with the whole burst.
     p = np.abs(cap.active) ** 2

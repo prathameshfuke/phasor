@@ -62,11 +62,17 @@ def evaluate(logits: Tensor, y: np.ndarray, snr: np.ndarray) -> dict:
                      "passed": accuracy >= GATE_ACCURACY}}
 
 
+def score(metrics: dict) -> float:
+    """What decides whether a new model is installed: half synthetic test, half frames made to resemble off-air recordings."""
+    return (metrics["overall_accuracy"] + metrics["field_accuracy_snr_ge_10db"]) / 2
+
+
 def main() -> int:
     cuda = torch.cuda.is_available()
     ap = argparse.ArgumentParser()
     ap.add_argument("--frames", type=int, default=40_000 if cuda else 12_000)
     ap.add_argument("--epochs", type=int, default=25 if cuda else 15)
+    ap.add_argument("--field", type=float, default=0, help="share of training frames made to resemble off-air recordings")
     ap.add_argument("--batch", type=int, default=128)
     ap.add_argument("--lr", type=float, default=3e-3)
     ap.add_argument("--replace", action="store_true", help="install the new model even if the current one scores higher")
@@ -77,10 +83,11 @@ def main() -> int:
 
     start = time.time()
     # Separate seeds: validation picks the checkpoint, test is only used for the reported numbers.
-    x, y, _ = make_dataset(args.frames, seed=100)
-    xv, yv, _ = make_dataset(2_000, seed=200)
+    x, y, _ = make_dataset(args.frames, seed=100, field=args.field)
+    xv, yv, _ = make_dataset(2_000 if not args.field else 4_000, seed=200, field=args.field)
     xt, yt, st = make_dataset(6_000, seed=300)
-    print(f"generated {len(x) + len(xv) + len(xt):,} frames in {time.time() - start:.0f}s on {device}", flush=True)
+    xf, yf, sf = make_dataset(3_000, seed=400, field=1)
+    print(f"generated {len(x) + len(xv) + len(xt) + len(xf):,} frames in {time.time() - start:.0f}s on {device}", flush=True)
 
     loader = DataLoader(TensorDataset(torch.from_numpy(x), torch.from_numpy(y)), args.batch, shuffle=True,
                         drop_last=True, num_workers=2, persistent_workers=True, pin_memory=cuda)
@@ -111,21 +118,23 @@ def main() -> int:
     net.load_state_dict(torch.load(checkpoint, map_location=device, weights_only=True)["state_dict"])
     metrics = evaluate(predict(net, torch.from_numpy(xt), device), yt, st) | {
         "snr_definition": "signal power / noise power over the full sampled bandwidth",
-        "train_frames": len(x), "test_frames": len(xt), "epochs": args.epochs, "device": str(device),
+        "field_accuracy_snr_ge_10db": float((predict(net, torch.from_numpy(xf), device).argmax(1).numpy() == yf)[sf >= GATE_SNR_DB].mean()),
+        "train_frames": len(x), "field_share": args.field, "test_frames": len(xt), "epochs": args.epochs, "device": str(device),
         "parameters": sum(p.numel() for p in net.parameters()), "seconds": round(time.time() - start), "history": history}
     (CANDIDATE / "metrics.json").write_text(json.dumps(metrics, indent=1))
     g = metrics["gate"]
     print(f"test accuracy {metrics['overall_accuracy']:.3f}; at SNR >= {GATE_SNR_DB} dB {g['accuracy']:.3f} "
           f"({'PASS' if g['passed'] else 'FAIL'}, gate {GATE_ACCURACY})", flush=True)
     print("F1", metrics["per_class_f1"], flush=True)
+    print(f"field frames at SNR >= {GATE_SNR_DB} dB {metrics['field_accuracy_snr_ge_10db']:.3f}", flush=True)
     installed = MODEL_PATH.parent / "metrics.json"
-    current = json.loads(installed.read_text())["overall_accuracy"] if installed.exists() and MODEL_PATH.exists() else 0.0
-    if args.replace or metrics["overall_accuracy"] > current:  # same test frames, so the two are comparable
+    current = score(json.loads(installed.read_text())) if installed.exists() and MODEL_PATH.exists() else 0.0
+    if args.replace or score(metrics) > current:  # same test frames, so the two are comparable
         checkpoint.replace(MODEL_PATH)
         (CANDIDATE / "metrics.json").replace(installed)
         print(f"installed as {MODEL_PATH}", flush=True)
     else:
-        print(f"kept the current model, which scores {current:.3f}; the new one is in {CANDIDATE} (--replace installs it)", flush=True)
+        print(f"kept the current model, which scores {current:.3f} against {score(metrics):.3f}; the new one is in {CANDIDATE} (--replace installs it)", flush=True)
     return 0 if g["passed"] else 1
 
 
